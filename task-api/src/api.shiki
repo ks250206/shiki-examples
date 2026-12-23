@@ -1,0 +1,73 @@
+module api
+
+// HTTP の要求を Board の操作に対応させる純粋な関数。通信しないので、そのままテストできる。
+//
+//   GET    /tasks            一覧
+//   POST   /tasks            追加     本文 {"title": "..."}
+//   POST   /tasks/{id}/done  完了
+//   DELETE /tasks/{id}       削除
+
+import board.{Board, Title}
+import std.http.{Request, Response, StatusBadRequest, StatusCode, StatusNotFound}
+import std.http
+
+struct NewTask {
+  title: String,
+}
+
+struct Problem {
+  error: String,
+}
+
+enum ApiError {
+  BadRequest(String),
+  NotFound(String),
+}
+
+/// 要求を処理し、変更後の Board と応答を返す。失敗した要求は Board を変えない
+pub fn handle(board: Board, request: Request) -> (Board, Response) {
+  match route(board, request) {
+    Ok(reply) => reply,
+    Err(BadRequest(reason)) => (board, problem(StatusBadRequest, reason)),
+    Err(NotFound(what)) => (board, problem(StatusNotFound, format("{what} はありません"))),
+  }
+}
+
+fn route(board: Board, request: Request) -> Result[(Board, Response), ApiError] {
+  let path = http.path_only(request)
+  match (request.method, path.split("/")) {
+    ("GET", ["", "tasks"]) => Ok((board, json(200, Json.encode(board.tasks())))),
+    ("POST", ["", "tasks"]) => {
+      let (board, task) = board.add(read_title(request)?)
+      Ok((board, json(201, Json.encode(task))))
+    },
+    ("POST", ["", "tasks", id, "done"]) => {
+      let (board, task) = board.complete(read_id(id)?).ok_or(NotFound(path))?
+      Ok((board, json(200, Json.encode(task))))
+    },
+    ("DELETE", ["", "tasks", id]) => {
+      let board = board.remove(read_id(id)?).ok_or(NotFound(path))?
+      Ok((board, http.empty(204)))
+    },
+    _ => Err(NotFound(format("{} {path}", request.method))),
+  }
+}
+
+fn read_title(request: Request) -> Result[Title, ApiError] {
+  let body = http.json_body(request).map_err(fn(reason) { BadRequest(reason) })?
+  let task: NewTask = Json.decode(body).map_err(fn(reason) { BadRequest(reason) })?
+  Title.try_from(task.title).map_err(fn(_) { BadRequest("title は 1〜80 文字にしてください") })
+}
+
+fn read_id(text: String) -> Result[Int, ApiError] {
+  text.to_int().ok_or(BadRequest(format("'{text}' は番号ではありません")))
+}
+
+fn problem(status: StatusCode, error: String) -> Response {
+  json(http.status_code(status), Json.encode(Problem { error }))
+}
+
+// 符号化に失敗したら 500 を返す。
+fn json(status: Int, encoded: Result[String, String]) -> Response {
+  encoded.and_then(fn(body) { http.json(status, body) }).unwrap_or(http.empty(500))
+}

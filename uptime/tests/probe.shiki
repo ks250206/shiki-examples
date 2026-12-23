@@ -1,0 +1,48 @@
+import std.retry.{BackoffOptions}
+import uptime.{Health, probe}
+
+// 本物の待ち時間を使わず、スリープした分だけ仮想の時計を進める。
+fn now() -> Result[Int, String] { Ok(0) }
+fn nanos() -> Result[Int, String] { Ok(0) }
+fn sleep(_ms: Int) -> Result[Unit, String] { Ok(()) }
+
+fn backoff() -> BackoffOptions {
+  BackoffOptions { max_attempts: 3, base_ms: 100, max_ms: 1000, seed: 1 }
+}
+
+async fn healthy(_index: Int) -> Result[Int, String] effects { Async } { Ok(200) }
+
+async fn recovering(index: Int) -> Result[Int, String] effects { Async } {
+  if index < 2 { Err("接続できません") } else { Ok(200) }
+}
+
+async fn overloaded(_index: Int) -> Result[Int, String] effects { Async } { Ok(503) }
+
+async fn silent(_index: Int) -> Result[Int, String] effects { Async, Clock } {
+  await Task.sleep(60_000)?
+  Ok(200)
+}
+
+@test
+async fn a_healthy_site_answers_at_once() effects { Async } {
+  let health = await Clock.handle(probe(backoff(), healthy), now, nanos, sleep)
+  assert health == Health.Up { attempts: 1 }
+}
+
+@test
+async fn retries_until_the_site_recovers() effects { Async } {
+  let health = await Clock.handle(probe(backoff(), recovering), now, nanos, sleep)
+  assert health == Health.Up { attempts: 3 }
+}
+
+@test
+async fn gives_up_with_the_last_reason() effects { Async } {
+  let health = await Clock.handle(probe(backoff(), overloaded), now, nanos, sleep)
+  assert health == Health.Down { reason: "HTTP 503" }
+}
+
+@test
+async fn a_silent_site_times_out() effects { Async } {
+  let health = await Clock.handle(probe(backoff(), silent), now, nanos, sleep)
+  assert health == Health.Down { reason: "timeout" }
+}

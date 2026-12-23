@@ -1,0 +1,48 @@
+module trace
+
+// 充放電装置の CSV を、単位付きの測定点の列に変える。
+// 列の単位はここで一度だけ型に写し、以降の計算では裸の F64 を使わない。
+
+/// 測定点。電流は充電を正とする
+@derive(Eq)
+pub struct Sample {
+  pub time: Quantity[F64, Second],
+  pub current: Quantity[F64, Ampere],
+  pub voltage: Quantity[F64, Volt],
+}
+
+struct Row {
+  @csv("time/s") time_s: F64,
+  @csv("I/mA") current_ma: F64,
+  @csv("E/V") voltage_v: F64,
+}
+
+/// CSV を読む。時刻が増えない行があれば、その位置を示して失敗する
+pub fn parse_trace(csv: String) -> Result[Array[Sample], String] {
+  let rows: Array[Row] = Csv.decode(csv)?
+  let samples = rows.iter().map(to_sample).collect()
+  match samples.iter().zip(samples.iter().skip(1)).position(fn((a, b)) { a.time >= b.time }) {
+    Some(index) => Err(format("測定点 {}: 時刻が増えていません", index + 2)),
+    None => Ok(samples),
+  }
+}
+
+fn to_sample(row: Row) -> Sample {
+  Sample {
+    time: Quantity[F64, Second](row.time_s),
+    current: Quantity[F64, Milli[Ampere]](row.current_ma),
+    voltage: Quantity[F64, Volt](row.voltage_v),
+  }
+}
+
+@test
+fn converts_columns_to_quantities() {
+  let samples = parse_trace("time/s,I/mA,E/V\n0,250,3.5\n").unwrap()
+  assert samples[0].current == Quantity[F64, Ampere](0.25)
+}
+
+@test
+fn rejects_time_going_backwards() {
+  let csv = "time/s,I/mA,E/V\n0,1,3.5\n10,1,3.5\n10,1,3.5\n"
+  assert parse_trace(csv) == Err("測定点 3: 時刻が増えていません")
+}

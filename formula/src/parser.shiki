@@ -1,0 +1,164 @@
+module parser
+
+// 数式の字句解析と構文解析。文法は次のとおり。
+//
+//   sum     = product (("+" | "-") product)*
+//   product = operand ("*" operand)*
+//   operand = "-" operand | number | "x" | "(" sum ")"
+
+import expr.{Expr, Num, X, Neg, Add, Mul}
+
+/// 構文エラー。column は 1 から数えた文字の位置
+@derive(Eq)
+pub enum ParseError {
+  UnknownCharacter { char: Char, column: Int },
+  NumberTooLarge { digits: String, column: Int },
+  Unexpected { found: Token, expected: String, column: Int },
+}
+
+impl Display for ParseError {
+  fn to_string(self: Self) -> String {
+    match self {
+      UnknownCharacter { char, column } => format("{column} 文字目: 使えない文字 '{char}' です"),
+      NumberTooLarge { digits, column } => format("{column} 文字目: {digits} は大きすぎます"),
+      Unexpected { found, expected, column } => {
+        format("{column} 文字目: {expected}が必要ですが、{found}がありました")
+      },
+    }
+  }
+}
+
+@derive(Eq)
+pub enum Token {
+  Number(Int),
+  Variable,
+  Symbol(Char),
+  End,
+}
+
+impl Display for Token {
+  fn to_string(self: Self) -> String {
+    match self {
+      Number(n) => n.to_string(),
+      Variable => "x",
+      Symbol(char) => char.to_string(),
+      End => "式の終わり",
+    }
+  }
+}
+
+struct Spanned {
+  token: Token,
+  column: Int,
+}
+
+/// 文字列を式として読む
+pub fn parse(source: String) -> Result[Expr, ParseError] {
+  let start = Parser { tokens: tokenize(source)?, position: 0 }
+  let (expr, rest) = start.sum()?
+  let _ = rest.expect(End, "演算子か式の終わり")?
+  Ok(expr)
+}
+
+fn tokenize(source: String) -> Result[Array[Spanned], ParseError] {
+  let chars = source.chars().collect()
+  let mut tokens: Array[Spanned] = []
+  let mut index = 0
+  while index < chars.len() {
+    let column = index + 1
+    match chars[index] {
+      ' ' => {},
+      'x' => { tokens .= push(Spanned { token: Variable, column }) },
+      '0'..='9' => {
+        let digits = chars.iter().skip(index).take_while(fn(c) { '0' <= c <= '9' }).collect_string()
+        let value = digits.to_int().ok_or(NumberTooLarge { digits, column })?
+        tokens .= push(Spanned { token: Number(value), column })
+        index += digits.len() - 1
+      },
+      char @ ('+' | '-' | '*' | '(' | ')') => {
+        tokens .= push(Spanned { token: Symbol(char), column })
+      },
+      char => return Err(UnknownCharacter { char, column }),
+    }
+    index += 1
+  }
+  Ok(tokens.push(Spanned { token: End, column: chars.len() + 1 }))
+}
+
+// 読み取り位置。各メソッドは読んだ式と、進めた後の Parser を返す。
+struct Parser {
+  tokens: Array[Spanned],
+  position: Int,
+}
+
+impl Parser {
+  fn peek(self: Self) -> Token { self.tokens[self.position].token }
+
+  fn advance(self: Self) -> Self { Parser { position: self.position + 1, ..self } }
+
+  fn unexpected(self: Self, expected: String) -> ParseError {
+    let Spanned { token, column } = self.tokens[self.position]
+    Unexpected { found: token, expected, column }
+  }
+
+  fn expect(self: Self, token: Token, expected: String) -> Result[Self, ParseError] {
+    if self.peek() == token { Ok(self.advance()) } else { Err(self.unexpected(expected)) }
+  }
+
+  fn sum(self: Self) -> Result[(Expr, Self), ParseError] {
+    let (mut left, mut rest) = self.product()?
+    while let Symbol(sign @ ('+' | '-')) = rest.peek() {
+      let (right, next) = rest.advance().product()?
+      left = Add(left, if sign == '+' { right } else { Neg(right) })
+      rest = next
+    }
+    Ok((left, rest))
+  }
+
+  fn product(self: Self) -> Result[(Expr, Self), ParseError] {
+    let (mut left, mut rest) = self.operand()?
+    while rest.peek() == Symbol('*') {
+      let (right, next) = rest.advance().operand()?
+      left = Mul(left, right)
+      rest = next
+    }
+    Ok((left, rest))
+  }
+
+  fn operand(self: Self) -> Result[(Expr, Self), ParseError] {
+    let rest = self.advance()
+    match self.peek() {
+      Number(n) => Ok((Num(n), rest)),
+      Variable => Ok((X, rest)),
+      Symbol('-') => {
+        let (inner, rest) = rest.operand()?
+        Ok((Neg(inner), rest))
+      },
+      Symbol('(') => {
+        let (inner, rest) = rest.sum()?
+        Ok((inner, rest.expect(Symbol(')'), "閉じ括弧")?))
+      },
+      _ => Err(self.unexpected("数か x か開き括弧")),
+    }
+  }
+}
+
+@test
+fn multiplication_binds_tighter_than_addition() {
+  assert parse("1 + 2 * x") == Ok(Add(Num(1), Mul(Num(2), X)))
+}
+
+@test
+fn subtraction_associates_to_the_left() {
+  assert parse("x - 1 - 2") == Ok(Add(Add(X, Neg(Num(1))), Neg(Num(2))))
+}
+
+@test(cases = [
+  ("2 $ 3", "3 文字目: 使えない文字 '$' です"),
+  ("2 * (x + 1", "11 文字目: 閉じ括弧が必要ですが、式の終わりがありました"),
+  ("x x", "3 文字目: 演算子か式の終わりが必要ですが、xがありました"),
+  ("99999999999999999999", "1 文字目: 99999999999999999999 は大きすぎます"),
+])
+fn errors_name_the_column(source: String, message: String) {
+  assert parse(source).map_err(fn(error) { error.to_string() }) == Err(message)
+}

@@ -1,0 +1,4 @@
+// ログを 1 行ずつ読み、重要度と対象ごとに集計する。
+
+pub import entry.{Entry, Level, parse_entry}
+pub import summary.{Summary}

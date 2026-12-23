@@ -1,0 +1,45 @@
+# shiki-examples
+
+[Shiki](https://github.com/ks250206/shiki-lang) で書いた、小さく完結したプロジェクトの集まりです。どれも実際に使える題材を選び、Shiki らしい書き方の見本になるようにしています。
+
+書き方の指針は [STYLE.md](STYLE.md) にまとめました。
+
+## プロジェクト
+
+| プロジェクト | 作るもの | 主に使う機能 |
+| --- | --- | --- |
+| [money](money/) | 金額と按分のライブラリ | `newtype`、演算子、契約の証明 |
+| [formula](formula/) | 数式の簡約と微分 | 再帰する列挙型、構文解析、意味を保つことの証明 |
+| [ledger](ledger/) | 仕訳帳から試算表 | 不変条件、`EnumMap`、CSV、パス依存 |
+| [battery-report](battery-report/) | 充放電データの解析 | 単位付きの計算、グラフ |
+| [log-lens](log-lens/) | ログを調べるコマンド | サブコマンド、逐次読み取り、終了コード |
+| [order-desk](order-desk/) | 注文・在庫・決済 | 独自のエフェクト、行多相、`errdefer` |
+| [release-gate](release-gate/) | 承認付きのリリース手順 | affine 型と型状態 |
+| [pathfinder](pathfinder/) | 迷路とパズルの最短経路 | トレイト、関連型、優先度付きキュー |
+| [task-api](task-api/) | HTTP API サーバー | 純粋なハンドラー、JSON、パターンによるルーティング |
+| [uptime](uptime/) | サイトの死活監視 | 非同期、再試行、仮想の時計によるテスト |
+| [life](life/) | ライフゲーム | ジェネレーター、集合、JavaScript への公開 |
+
+初めて読むなら、`money`、`log-lens`、`order-desk` の順がおすすめです。
+
+## 動かす
+
+Shiki 0.9.0（Edition 2026）で確認しています。`shiki` を PATH に置き、各プロジェクトのフォルダーで実行します。
+
+```bash
+cd log-lens
+```
+
+```bash
+shiki run -- report --top 2 < data/app.log
+```
+
+ファイルや通信を使うプログラムには、許可する範囲を書いた `policy.json` を渡します。コマンドは各プロジェクトの README にあります。
+
+## 検査する
+
+書式、型、リント、テスト、証明をまとめて検査します。証明には [Z3](https://github.com/Z3Prover/z3) が必要です。
+
+```bash
+scripts/check.sh
+```

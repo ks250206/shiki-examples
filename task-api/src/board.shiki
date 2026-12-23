@@ -1,0 +1,46 @@
+module board
+
+// タスクの一覧。変更は新しい Board を返すので、途中で失敗しても元の一覧は壊れない。
+
+/// 前後の空白を除いて 1〜80 文字の題名
+@derive(Eq)
+pub newtype Title = String where 1 <= self.trim().len() && self.len() <= 80
+
+@derive(Eq)
+pub struct Task {
+  pub id: Int,
+  pub title: String,
+  pub done: Bool,
+}
+
+@derive(Eq)
+pub struct Board {
+  by_id: Map[Int, Task],
+  next_id: Int,
+}
+
+impl Board {
+  pub fn empty() -> Self { Board { by_id: Map.new(), next_id: 1 } }
+
+  /// 登録した順のタスク
+  pub fn tasks(self: Self) -> Array[Task] { self.by_id.values().collect() }
+
+  pub fn find(self: Self, id: Int) -> Option[Task] { self.by_id.get(id) }
+
+  pub fn add(self: Self, title: Title) -> (Self, Task) {
+    let task = Task { id: self.next_id, title: title.value().trim(), done: false }
+    (Board { by_id: self.by_id.insert(task.id, task), next_id: self.next_id + 1 }, task)
+  }
+
+  /// 完了にする。タスクがなければ None
+  pub fn complete(self: Self, id: Int) -> Option[(Self, Task)] {
+    let task = Task { done: true, ..self.find(id)? }
+    Some((Board { by_id: self.by_id.insert(id, task), ..self }, task))
+  }
+
+  /// 取り除く。タスクがなければ None
+  pub fn remove(self: Self, id: Int) -> Option[Self] {
+    let _ = self.find(id)?
+    Some(Board { by_id: self.by_id.remove(id), ..self })
+  }
+}

@@ -1,0 +1,9 @@
+09:00:00 INFO http: listening on :8080
+09:00:01 DEBUG db: pool size 8
+09:00:04 WARN db: slow query: 1200ms
+09:00:09 ERROR db: connection reset
+09:00:09 ERROR http: GET /orders 500
+Traceback (most recent call last):
+09:00:10 INFO db: reconnected
+09:00:15 ERROR payment: card gateway timeout
+09:00:21 ERROR db: connection reset

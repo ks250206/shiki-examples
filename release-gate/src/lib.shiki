@@ -1,0 +1,17 @@
+// 承認されたリリースだけを本番に出せる API。
+
+pub import release.{
+  Approved,
+  Deployed,
+  Draft,
+  InReview,
+  Outcome,
+  Release,
+  Verdict,
+  deploy,
+  draft,
+  live_version,
+  review,
+  revise,
+  submit,
+}

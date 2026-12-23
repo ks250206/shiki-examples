@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "snapshots": {
+    "glider_after_eight_generations": [
+      "......",
+      "......",
+      "...#..",
+      "....#.",
+      "..###.",
+      "......"
+    ]
+  }
+}

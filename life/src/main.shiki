@@ -1,0 +1,15 @@
+import world.{World, generations}
+
+const GLIDER: String = """
+  .#.
+  ..#
+  ###
+  """
+
+fn main() effects { Console } {
+  let worlds = generations(World.parse(GLIDER))
+  for (index, world) in worlds.take(5).enumerate() {
+    println(format("第 {index} 世代（{} セル）", world.population()))
+    println(world.draw(5, 5))
+  }
+}

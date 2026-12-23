@@ -1,0 +1,37 @@
+// formula "x * x + 3 * x" 5
+
+import expr.{derivative, evaluate}
+import parser.{ParseError, parse}
+import simplify.{simplify}
+import std.cli
+
+/// x を変数とする整数式を簡約し、微分して計算する
+@command(name = "formula", version = "0.1.0")
+struct Args {
+  /// 式（例: "x * x + 3 * x"）
+  @arg(positional)
+  formula: String,
+  /// x に入れる値
+  @arg(positional)
+  x: Int,
+}
+
+async fn main() -> Result[Unit, String] effects { Async, Console } {
+  let args: Args = await cli.parse()?
+  let report = describe(args).map_err(fn(error) { error.to_string() })?
+  println(report)
+  Ok(())
+}
+
+fn describe(args: Args) -> Result[String, ParseError] {
+  let formula = parse(args.formula)? |> simplify
+  let slope = formula |> derivative |> simplify
+  let lines = [("f(x) ", formula), ("f'(x)", slope)].iter().map(fn((name, expr)) {
+    let value = match evaluate(expr, args.x) {
+      Some(value) => value.to_string(),
+      None => "桁あふれ",
+    }
+    format("{name} = {expr}    x = {} のとき {value}", args.x)
+  })
+  Ok(lines.collect().join("\n"))
+}

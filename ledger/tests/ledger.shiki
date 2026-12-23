@@ -1,0 +1,42 @@
+import ledger.{Account, TrialBalance, parse_journal}
+import money.{Yen}
+
+const HEADER: String = "id,memo,account,side,amount\n"
+
+fn failure(rows: String) -> String {
+  match parse_journal(HEADER + rows) {
+    Ok(_) => "受理された",
+    Err(error) => error.to_string(),
+  }
+}
+
+@test
+fn summarizes_a_month() {
+  let journal = HEADER + """
+    1,元入れ,現金,借方,1000
+    1,元入れ,資本金,貸方,1000
+    2,売上,売掛金,借方,300
+    2,売上,売上,貸方,300
+    3,家賃,家賃,借方,120
+    3,家賃,現金,貸方,120
+    """
+  let Ok(entries) = parse_journal(journal) else { panic("仕訳帳を読めない") }
+  let trial = TrialBalance.from_entries(entries)
+  assert trial.amount(Account.Cash) == Yen(880)
+  assert trial.net_income() == Yen(180)
+  assert trial.is_balanced()
+}
+
+@test
+fn rejects_an_unbalanced_entry() {
+  let rows = "7,家賃,家賃,借方,80000\n7,家賃,現金,貸方,8000\n"
+  assert failure(rows) == "仕訳 7: 借方 ¥80,000 と貸方 ¥8,000 が一致しません"
+}
+
+@test(cases = [
+  ("1,x,交際費,借方,10\n", "仕訳 1: 勘定科目 '交際費' はありません"),
+  ("1,x,現金,左,10\n", "仕訳 1: '左' は 借方 か 貸方 にしてください"),
+])
+fn explains_bad_rows(rows: String, message: String) {
+  assert failure(rows) == message
+}

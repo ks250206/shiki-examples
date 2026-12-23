@@ -1,0 +1,31 @@
+import release_gate.{Outcome, Verdict, deploy, draft, live_version, review, submit}
+
+fn approvals(reviewers: Array[String]) -> Array[Verdict] {
+  reviewers.iter().map(fn(reviewer) { Verdict.Approve { reviewer } }).collect()
+}
+
+fn problems(verdicts: Array[Verdict]) -> Array[String] {
+  match review(submit(draft("1.0.0")), verdicts) {
+    Outcome.Passed(_) => [],
+    Outcome.Returned(_, problems) => problems,
+  }
+}
+
+@test
+fn needs_two_different_reviewers() {
+  assert problems(approvals(["aoi", "ren"])).is_empty()
+  assert problems(approvals(["aoi", "aoi"])) == ["承認があと 1 人必要です"]
+}
+
+@test
+fn a_failed_deploy_can_be_retried() {
+  let Outcome.Passed(approved) = review(submit(draft("1.0.0")), approvals(["aoi", "ren"])) else {
+    panic("承認されていない")
+  }
+  let Err((again, reason)) = deploy(approved, fn(_) { Err("通信エラー") }) else {
+    panic("成功するはずがない")
+  }
+  assert reason == "通信エラー"
+  let Ok(deployed) = deploy(again, fn(_) { Ok(()) }) else { panic("やり直せない") }
+  assert live_version(deployed) == "1.0.0+r1"
+}

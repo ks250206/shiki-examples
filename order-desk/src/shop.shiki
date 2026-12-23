@@ -1,0 +1,60 @@
+module shop
+
+// メモリー上の店。注文に必要な操作を、Cell に持った在庫で実現する。
+
+import money.{Yen}
+import purchase.{Order, OrderError, OutOfStock, PaymentDeclined, Receipt, run_order}
+
+/// 陳列している商品
+@derive(Eq)
+pub struct Item {
+  pub sku: String,
+  pub price: Yen,
+  pub stock: Int,
+}
+
+// 1 回の決済で受け付ける上限額
+const CREDIT_LIMIT: Int = 50_000
+
+/// 注文を処理する。在庫の増減は items に残る
+pub fn serve(items: Cell[Array[Item]], order: Order) -> Result[Receipt, OrderError]
+effects { State }
+{
+  run_order(
+    order,
+    fn(sku) effects { State } { find_item(items.get(), sku).map(fn(item) { item.price }) },
+    fn(sku, count) effects { State } { take_stock(items, sku, count) },
+    fn(sku, count) effects { State } { add_stock(items, sku, count) },
+    charge,
+  )
+}
+
+fn charge(customer: String, amount: Yen) -> Result[String, OrderError] {
+  if amount > Yen(CREDIT_LIMIT) {
+    return Err(PaymentDeclined(format("{amount} は上限 {} を超えています", Yen(CREDIT_LIMIT))))
+  }
+  Ok(format("pay-{customer}-{}", amount.value()))
+}
+
+fn take_stock(items: Cell[Array[Item]], sku: String, count: Int) -> Result[Unit, OrderError]
+effects { State }
+{
+  let available = find_item(items.get(), sku).map_or(0, fn(item) { item.stock })
+  if available < count {
+    return Err(OutOfStock { sku, available })
+  }
+  add_stock(items, sku, -count)
+  Ok(())
+}
+
+fn add_stock(items: Cell[Array[Item]], sku: String, count: Int) effects { State } {
+  items.update(fn(items) {
+    items.iter().map(fn(item) {
+      if item.sku == sku { Item { stock: item.stock + count, ..item } } else { item }
+    }).collect()
+  })
+}
+
+fn find_item(items: Array[Item], sku: String) -> Option[Item] {
+  items.iter().find(fn(item) { item.sku == sku })
+}

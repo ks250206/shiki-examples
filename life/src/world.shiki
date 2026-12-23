@@ -1,0 +1,66 @@
+module world
+
+// ライフゲーム。生きているセルの座標だけを集合で持つので、盤面に端がない。
+
+/// 生きているセルの集合
+@derive(Eq)
+pub struct World {
+  alive: Set[(Int, Int)],
+}
+
+impl World {
+  /// `#` を生きたセルとして読む。左上が (0, 0) になる
+  pub fn parse(text: String) -> Self {
+    let cells = text.lines().iter().enumerate().flat_map(fn((row, line)) {
+      line.chars().enumerate()
+        .filter(fn((_, char)) { char == '#' })
+        .map(fn((column, _)) { (row, column) })
+    })
+    World { alive: Set.from(cells.collect()) }
+  }
+
+  pub fn population(self: Self) -> Int { self.alive.len() }
+
+  /// 次の世代。3 つに囲まれたセルが生まれ、2 つか 3 つに囲まれたセルが生き残る
+  pub fn next(self: Self) -> Self {
+    let neighbors = self.alive.iter().flat_map(fn(cell) { around(cell).iter() }).counts()
+    let alive = neighbors.iter().filter_map(fn((cell, count)) {
+      let survives = count == 3 || count == 2 && self.alive.contains(cell)
+      if survives { Some(cell) } else { None }
+    })
+    World { alive: Set.from(alive.collect()) }
+  }
+
+  /// 左上から rows 行 columns 列を文字で描く
+  pub fn draw(self: Self, rows: Int, columns: Int) -> String {
+    let line = fn(row: Int) {
+      (0..<columns).map(fn(column) {
+        if self.alive.contains((row, column)) { '#' } else { '.' }
+      }).collect_string()
+    }
+    (0..<rows).map(line).collect().join("\n")
+  }
+}
+
+/// 初めの世代から順に、終わりなく世代を返す
+pub generator fn generations(start: World) -> Iterator[World] {
+  let mut world = start
+  while true {
+    yield world
+    world = world.next()
+  }
+}
+
+fn around(cell: (Int, Int)) -> Array[(Int, Int)] {
+  let (row, column) = cell
+  [
+    (row - 1, column - 1),
+    (row - 1, column),
+    (row - 1, column + 1),
+    (row, column - 1),
+    (row, column + 1),
+    (row + 1, column - 1),
+    (row + 1, column),
+    (row + 1, column + 1),
+  ]
+}

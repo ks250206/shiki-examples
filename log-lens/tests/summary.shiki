@@ -1,0 +1,31 @@
+import log_lens.{Level, Summary}
+
+fn summarize(lines: Array[String]) -> Summary {
+  lines.iter().fold(Summary.empty(), fn(summary, line) { summary.add_line(line) })
+}
+
+@test
+fn counts_levels_and_unreadable_lines() {
+  let summary = summarize([
+    "09:00 INFO db: up",
+    "09:01 ERROR db: down",
+    "  at main",
+    "09:02 INFO db: up",
+  ])
+  assert summary.levels[Level.Info] == 2
+  assert summary.levels[Level.Error] == 1
+  assert summary.levels[Level.Warn] == 0
+  assert summary.unreadable == 1
+}
+
+@test
+fn ranks_targets_by_errors_then_name() {
+  let summary = summarize([
+    "1 ERROR db: x",
+    "2 ERROR web: x",
+    "3 ERROR auth: x",
+    "4 ERROR web: x",
+    "5 WARN db: x",
+  ])
+  assert summary.worst_targets(2) == [("web", 2), ("auth", 1)]
+}

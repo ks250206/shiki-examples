@@ -1,0 +1,76 @@
+module simplify
+
+// 値を変えないことが証明された簡約。
+//
+// 仕様は meaning を使った ensures に書く。`shiki prove src/simplify.shiki` は、
+// どんな式と x についても簡約の前後で値が等しく、途中で桁あふれしないことを示す。
+
+import expr.{Expr, Num, X, Neg, Add, Mul}
+
+/// 式の意味。証明の基準になる定義で、実行時には消える
+ghost fn meaning(expr: Expr, x: Int) -> Int
+  decreases expr
+{
+  match expr {
+    Num(n) => n,
+    X => x,
+    Neg(inner) => -meaning(inner, x),
+    Add(left, right) => meaning(left, x) + meaning(right, x),
+    Mul(left, right) => meaning(left, x) * meaning(right, x),
+  }
+}
+
+/// 定数を畳み込み、0 と 1 の規則で式を小さくする
+pub fn simplify(expr: Expr) -> Expr
+  decreases expr
+  ensures forall x: Int :: meaning(result, x) == meaning(expr, x)
+{
+  match expr {
+    Num(_) | X => expr,
+    Neg(inner) => negate(simplify(inner)),
+    Add(left, right) => add(simplify(left), simplify(right)),
+    Mul(left, right) => multiply(simplify(left), simplify(right)),
+  }
+}
+
+// 以下は 1 段分の規則。部分式は簡約済みなので再帰しない。
+
+fn negate(inner: Expr) -> Expr
+  ensures forall x: Int :: meaning(result, x) == -meaning(inner, x)
+{
+  match inner {
+    Num(n) if is_foldable(n) => Num(-n),
+    Neg(original) => original,
+    _ => Neg(inner),
+  }
+}
+
+fn add(left: Expr, right: Expr) -> Expr
+  ensures forall x: Int :: meaning(result, x) == meaning(left, x) + meaning(right, x)
+{
+  match (left, right) {
+    (Num(a), Num(b)) if is_foldable(a) && is_foldable(b) => Num(a + b),
+    (Num(0), _) => right,
+    (_, Num(0)) => left,
+    _ => Add(left, right),
+  }
+}
+
+// 早期 return を持つ関数は、呼び出し側の証明で展開されず契約だけが使われる。
+// 未知数どうしの積が simplify の証明に入り込まず、数秒で終わる。
+fn multiply(left: Expr, right: Expr) -> Expr
+  ensures forall x: Int :: meaning(result, x) == meaning(left, x) * meaning(right, x)
+{
+  if let (Num(a), Num(b)) = (left, right) && is_foldable(a) && is_foldable(b) {
+    return Num(a * b)
+  }
+  match (left, right) {
+    (Num(0), _) | (_, Num(0)) => Num(0),
+    (Num(1), _) => right,
+    (_, Num(1)) => left,
+    _ => Mul(left, right),
+  }
+}
+
+// 2 つの積が Int に収まる大きさ。これより大きい定数は畳み込まずに残す。
+fn is_foldable(n: Int) -> Bool { -3_000_000_000 <= n && n <= 3_000_000_000 }

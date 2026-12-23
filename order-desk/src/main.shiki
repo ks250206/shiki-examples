@@ -1,0 +1,28 @@
+import money.{Yen}
+import purchase.{Order, Count}
+import shop.{Item, serve}
+
+fn main() -> Result[Unit, String] effects { Console, State } {
+  let items = Cell.new([
+    Item { sku: "beans", price: Yen(1800), stock: 5 },
+    Item { sku: "grinder", price: Yen(48000), stock: 2 },
+  ])
+  let requests = [
+    ("aoi", "beans", 3),
+    ("ren", "beans", 4),
+    ("aoi", "grinder", 1),
+    ("ren", "tea", 1),
+  ]
+  for (customer, sku, count) in requests {
+    let quantity = Count.try_from(count)?
+    let outcome = match serve(items, Order { customer, sku, quantity }) {
+      Ok(receipt) => format("{} 税 {} ({})", receipt.subtotal, receipt.tax, receipt.payment_id),
+      Err(error) => error.to_string(),
+    }
+    println(format("{customer}: {sku} x{count} -> {outcome}"))
+  }
+  for item in items.get() {
+    println(format("在庫 {} {}", item.sku, item.stock))
+  }
+  Ok(())
+}

@@ -1,0 +1,20 @@
+module chart
+
+// 電圧と電流の時間変化を、時間軸をそろえた 2 段の SVG にする。
+
+import std.plot
+import trace.{Sample}
+
+pub fn render(title: String, samples: Array[Sample]) -> Result[String, String] {
+  let hours = column("h", samples, fn(sample) { sample.time.to(Hour) })
+  let volts = column("V", samples, fn(sample) { sample.voltage.to(Volt) })
+  let milliamps = column("mA", samples, fn(sample) { sample.current.to(Milli[Ampere]) })
+  let voltage = plot.auto_panel("時間", "電圧", [plot.line("電圧", hours, volts)], false, false)?
+  let current = plot.auto_panel("時間", "電流", [plot.line("電流", hours, milliamps)], false, false)?
+  plot.svg(title, [voltage, current])
+}
+
+// 軸に渡す、単位名と値の組。read は unit に換算した値を返す。
+fn column(unit: String, samples: Array[Sample], read: fn(Sample) -> F64) -> (String, Array[F64]) {
+  (unit, samples.iter().map(read).collect())
+}

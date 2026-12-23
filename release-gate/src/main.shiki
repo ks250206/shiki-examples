@@ -1,0 +1,57 @@
+import release.{
+  Approve,
+  Approved,
+  Draft,
+  Passed,
+  Release,
+  RequestChanges,
+  Returned,
+  Verdict,
+  deploy,
+  draft,
+  live_version,
+  review,
+  revise,
+  submit,
+}
+
+fn main() effects { Console } {
+  let rounds = [
+    [
+      Approve { reviewer: "aoi" },
+      RequestChanges { reviewer: "ren", reason: "移行手順がありません" },
+    ],
+    [Approve { reviewer: "aoi" }, Approve { reviewer: "ren" }],
+  ]
+  match pass_review(draft("2.4.0"), rounds) {
+    Some(approved) => ship(approved),
+    None => println("レビューを通りませんでした"),
+  }
+}
+
+// 差し戻されるたびに直し、用意した判断がなくなるまで出し直す。
+fn pass_review(release: Release[Draft], rounds: Array[Array[Verdict]]) -> Option[Release[Approved]]
+effects { Console }
+{
+  let [verdicts, ..later] = rounds else {
+    return None
+  }
+  match review(submit(release), verdicts) {
+    Passed(approved) => Some(approved),
+    Returned(returned, problems) => {
+      for problem in problems { println(format("差し戻し: {problem}")) }
+      pass_review(revise(returned), later)
+    },
+  }
+}
+
+fn ship(release: Release[Approved]) effects { Console } {
+  let publish = fn(tag: String) effects { Console } {
+    println(format("公開: {tag}"))
+    Ok(())
+  }
+  match deploy(release, publish) {
+    Ok(deployed) => println(format("稼働中: {}", live_version(deployed))),
+    Err((_, reason)) => println(format("公開に失敗: {reason}")),
+  }
+}

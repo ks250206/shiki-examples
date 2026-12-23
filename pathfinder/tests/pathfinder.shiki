@@ -1,0 +1,37 @@
+import pathfinder.{Jugs, Maze}
+
+@test
+fn takes_the_shorter_corridor() {
+  let maze = Maze.parse("S  \n # \n  G").unwrap()
+  let path = maze.solve()
+  assert path?.cost == Some(4)
+}
+
+@test
+fn a_walled_goal_is_unreachable() {
+  let maze = Maze.parse("S#G").unwrap()
+  assert maze.solve().is_none()
+}
+
+@test
+fn draws_the_path_without_touching_the_ends() {
+  let maze = Maze.parse("S #\n# G").unwrap()
+  let Some(path) = maze.solve() else { panic("道がない") }
+  assert maze.draw(path) == "S.#\n#.G"
+}
+
+@test
+fn a_maze_needs_both_ends() {
+  assert Maze.parse("S  ").is_err()
+}
+
+@test
+fn measures_four_litres_in_six_moves() {
+  let path = Jugs { left_size: 3, right_size: 5, target: 4 }.solve()
+  assert path?.cost == Some(6)
+}
+
+@test
+fn even_jugs_never_measure_an_odd_amount() {
+  assert Jugs { left_size: 2, right_size: 4, target: 3 }.solve().is_none()
+}
