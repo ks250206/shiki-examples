@@ -1,0 +1,4 @@
+// 空気抵抗を受けるボールの飛距離と、いちばん遠くへ飛ぶ角度を求める。
+
+pub import aim.{best_angle}
+pub import flight.{Ball, Landing, Launch, fly}

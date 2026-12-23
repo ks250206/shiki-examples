@@ -1,0 +1,46 @@
+import sensor_link.{Decoder, Event, Frame, Message, encode_frame}
+
+fn battery(sequence: Int) -> Frame {
+  Frame { sequence, message: Message.Battery { voltage: Quantity[F64, Volt](3.5) } }
+}
+
+fn receive(chunks: Array[Array[Int]]) -> Array[Event] {
+  let (_, events) = chunks.iter().fold((Decoder.new(), []), fn((decoder, events), chunk) {
+    let (next, more) = decoder.feed(chunk)
+    (next, events.concat(more))
+  })
+  events
+}
+
+@test
+fn the_wire_format_is_fixed() {
+  // 種別 2・番号 3 は 0b010_00011、3500 mV は 0x0DAC。
+  assert encode_frame(battery(3)) == Ok([0xA5, 2, 0x43, 0x0D, 0xAC, 0xFE])
+}
+
+@test
+fn climate_survives_a_round_trip() {
+  let temperature = Quantity[F64, Celsius](-12.5)
+  let frame = Frame { sequence: 31, message: Message.Climate { temperature, humidity_percent: 40.0 } }
+  assert receive([encode_frame(frame).unwrap()]) == [Event.Received(frame)]
+}
+
+@test
+fn chunk_boundaries_do_not_matter() {
+  let bytes = encode_frame(battery(1)).unwrap().concat(encode_frame(battery(2)).unwrap())
+  let one_by_one = bytes.iter().map(fn(byte) { [byte] }).collect()
+  assert receive(one_by_one) == [Event.Received(battery(1)), Event.Received(battery(2))]
+}
+
+@test
+fn recovers_after_a_broken_frame() {
+  let mut broken = encode_frame(battery(1)).unwrap()
+  broken[3] = 0
+  let events = receive([broken, encode_frame(battery(2)).unwrap()])
+  assert events == [Event.Corrupted("検査値が一致しません"), Event.Received(battery(2))]
+}
+
+@test
+fn values_that_do_not_fit_are_not_sent() {
+  assert encode_frame(battery(32)).is_err()
+}

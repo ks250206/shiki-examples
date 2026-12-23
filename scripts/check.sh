@@ -12,6 +12,7 @@ cd "$(dirname "$0")/.."
 declare -A proofs=(
   [money]=src/split.shiki
   [formula]=src/simplify.shiki
+  [verified-search]=src/lib.shiki
 )
 
 if (($# > 0)); then

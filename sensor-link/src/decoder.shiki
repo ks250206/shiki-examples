@@ -1,0 +1,73 @@
+module decoder
+
+// 途切れ途切れに届くバイト列から、フレームを切り出す。
+// 雑音や壊れたフレームに出会っても、次の先頭の目印まで進んで読み続ける。
+
+import frame.{Frame, SYNC, checksum, decode_frame}
+
+// 本文の長さの上限。壊れた長さを信じて待ち続けないために使う。
+const MAX_BODY: Int = 16
+
+/// 1 フレーム分の結果
+@derive(Eq)
+pub enum Event {
+  Received(Frame),
+  Corrupted(String),
+}
+
+/// まだフレームになっていない残りのバイト
+@derive(Eq)
+pub struct Decoder {
+  pending: Array[Int],
+}
+
+// 先頭から 1 歩読んだ結果。
+enum Step {
+  Wait,
+  Skip,
+  Emit { event: Event, rest: Array[Int] },
+}
+
+impl Decoder {
+  pub fn new() -> Self { Decoder { pending: [] } }
+
+  /// 届いたバイトを加え、完成したフレームを順に返す
+  pub fn feed(self: Self, bytes: Array[Int]) -> (Self, Array[Event]) {
+    let mut pending = self.pending.concat(bytes)
+    let mut events: Array[Event] = []
+    loop {
+      match step(pending) {
+        Wait => break,
+        Skip => { pending = pending[1..<pending.len()] },
+        Emit { event, rest } => {
+          events .= push(event)
+          pending = rest
+        },
+      }
+    }
+    (Decoder { pending }, events)
+  }
+}
+
+fn step(bytes: Array[Int]) -> Step {
+  match bytes {
+    [] | [SYNC] => Wait,
+    [SYNC, length, ..] if length > MAX_BODY => Skip,
+    [SYNC, length, header, ..tail] if tail.len() > length => {
+      let body = tail.take(length)
+      let rest = tail[length + 1..<tail.len()]
+      let content = [length, header].concat(body)
+      if tail[length] != checksum(content) {
+        // 長さが壊れているかもしれないので、目印だけを捨てて読み直す。
+        return Emit { event: Corrupted("検査値が一致しません"), rest: bytes[1..<bytes.len()] }
+      }
+      let event = match decode_frame(header, body) {
+        Ok(frame) => Received(frame),
+        Err(reason) => Corrupted(reason),
+      }
+      Emit { event, rest }
+    },
+    [SYNC, ..] => Wait,
+    _ => Skip,
+  }
+}

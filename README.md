@@ -19,6 +19,11 @@
 | [task-api](task-api/) | HTTP API サーバー | 純粋なハンドラー、JSON、パターンによるルーティング |
 | [uptime](uptime/) | サイトの死活監視 | 非同期、再試行、仮想の時計によるテスト |
 | [life](life/) | ライフゲーム | ジェネレーター、集合、JavaScript への公開 |
+| [verified-search](verified-search/) | 二分探索と挿入ソート | 配列の契約、ループの不変条件の証明 |
+| [sensor-link](sensor-link/) | センサーとのバイナリ通信 | `@bitfield`、`@packet`、配列のパターン |
+| [static-site](static-site/) | 静的サイトの生成 | Markdown、HTML のエスケープ、ファイルの読み書き |
+| [book-loans](book-loans/) | 本の貸し出しの記録 | SQLite、トランザクション、`Db.handle` によるテスト |
+| [ball-flight](ball-flight/) | ボールの軌道と最適な角度 | 微分方程式、最適化、単位 |
 
 初めて読むなら、`money`、`log-lens`、`order-desk` の順がおすすめです。
 

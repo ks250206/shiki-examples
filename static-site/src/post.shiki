@@ -1,0 +1,38 @@
+module post
+
+import std.markdown.{Heading}
+import std.markdown
+import std.path
+
+/// 記事。ファイル名 `2026-04-01-hello.md` が日付とアドレスを決める
+@derive(Eq)
+pub struct Post {
+  pub date: String,
+  pub slug: String,
+  pub title: String,
+  pub body_html: String,
+}
+
+impl Post {
+  /// 書き出すファイル名
+  pub fn file_name(self: Self) -> String { self.slug + ".html" }
+}
+
+/// Markdown の記事を読む。題名は最初の見出しから取る
+pub fn parse_post(file_name: String, source: String) -> Result[Post, String] {
+  let stem = path.stem(file_name).ok_or("ファイル名がありません")?
+  let (date, slug) = match stem.splitn(4, "-") {
+    [year, month, day, slug] if is_date(year, month, day) => (format("{year}-{month}-{day}"), slug),
+    _ => return Err(format("{file_name}: 名前は 年-月-日-アドレス.md にしてください")),
+  }
+  let title = match markdown.parse(source)? {
+    [Heading(1, title), ..] => title,
+    _ => return Err(format("{file_name}: 最初の行を # 題名 にしてください")),
+  }
+  Ok(Post { date, slug, title, body_html: markdown.to_html(source)? })
+}
+
+fn is_date(year: String, month: String, day: String) -> Bool {
+  let is_number = fn(text: String, width: Int) { text.len() == width && text.to_int().is_some() }
+  is_number(year, 4) && is_number(month, 2) && is_number(day, 2)
+}

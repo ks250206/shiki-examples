@@ -1,0 +1,73 @@
+module flight
+
+// 空気抵抗を受けるボールの運動。
+//
+// 外から見える値には単位を付け、微分方程式を解く内側だけを SI 単位の数値で書く。
+
+import std.math
+import std.numeric.{Falling, OdeEventSpec, OdeOptions, OdeSolution}
+import std.numeric
+
+// 重力加速度 m/s²
+const GRAVITY: F64 = 9.80665
+
+// 着地を待つ時間の上限 s
+const TIME_LIMIT: F64 = 600.0
+
+pub struct Ball {
+  pub mass: Quantity[F64, Kilogram],
+  pub diameter: Quantity[F64, Meter],
+  pub drag_coefficient: F64,
+}
+
+pub struct Launch {
+  pub speed: Quantity[F64, Meter / Second],
+  pub angle_degrees: F64,
+}
+
+pub struct Landing {
+  pub distance: Quantity[F64, Meter],
+  pub peak: Quantity[F64, Meter],
+  pub time: Quantity[F64, Second],
+}
+
+/// 地面から打ち出したボールが着地するまでを計算する
+pub fn fly(ball: Ball, launch: Launch) -> Result[Landing, String] {
+  let solution = solve(ball, launch)?
+  if !solution.terminated {
+    return Err("時間内に着地しませんでした")
+  }
+  let last = solution.y.last().ok_or("軌道が空です")?
+  let peak = solution.events.iter().find(fn(event) { event.index == PEAK })
+  Ok(Landing {
+    distance: Quantity[F64, Meter](last[0]),
+    peak: Quantity[F64, Meter](peak.map_or(0.0, fn(event) { event.y[1] })),
+    time: Quantity[F64, Second](solution.t[solution.t.len() - 1]),
+  })
+}
+
+// 状態は [x, y, vx, vy]。イベントは番号で区別する。
+const PEAK: Int = 1
+
+fn solve(ball: Ball, launch: Launch) -> Result[OdeSolution, String] {
+  let drag = drag_per_mass(ball)
+  let motion = fn(_t: F64, state: Array[F64]) {
+    let [_, _, vx, vy] = state else { panic("状態は 4 成分です") }
+    let speed = (vx * vx + vy * vy).sqrt()
+    [vx, vy, -drag * speed * vx, -GRAVITY - drag * speed * vy]
+  }
+  let ground = OdeEventSpec { eval: fn(_t, state) { state[1] }, direction: Falling, terminal: true }
+  let peak = OdeEventSpec { eval: fn(_t, state) { state[3] }, direction: Falling, terminal: false }
+  let speed = launch.speed.to(Meter / Second)
+  let angle = launch.angle_degrees * math.pi() / 180.0
+  let initial = [0.0, 0.0, speed * angle.cos(), speed * angle.sin()]
+  let options = OdeOptions { atol: 1.0e-9, rtol: 1.0e-9 }
+  numeric.rk45_solve(motion, 0.0, TIME_LIMIT, initial, [ground, peak], options)
+}
+
+// 空気抵抗による減速 k |v| v の係数 k を、1/m で求める。
+fn drag_per_mass(ball: Ball) -> F64 {
+  let air_density = Quantity[F64, Kilogram / Meter ^ 3](1.225)
+  let area = ball.diameter * ball.diameter * (math.pi() / 4.0)
+  (air_density * area * ball.drag_coefficient / (ball.mass * 2.0)).to(One / Meter)
+}

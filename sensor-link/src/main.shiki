@@ -1,0 +1,36 @@
+import decoder.{Corrupted, Decoder, Received}
+import frame.{Battery, Climate, Frame, Message, encode_frame}
+
+fn main() -> Result[Unit, String] effects { Console } {
+  let climate = Climate { temperature: Quantity[F64, Celsius](-4.25), humidity_percent: 61.5 }
+  let battery = Battery { voltage: Quantity[F64, Volt](3.71) }
+  let first = encode_frame(Frame { sequence: 7, message: climate })?
+  let second = encode_frame(Frame { sequence: 8, message: battery })?
+  println(format("送信 {}", hex(first)))
+  println(format("送信 {}", hex(second)))
+
+  // 雑音の混じった 2 回の受信に分かれて届いたとする。
+  let stream = [0x00, 0xFF].concat(first).concat(second)
+  let (decoder, early) = Decoder.new().feed(stream.take(6))
+  let (_, late) = decoder.feed(stream[6..<stream.len()])
+  for event in early.concat(late) {
+    match event {
+      Received(frame) => println(format("受信 #{} {}", frame.sequence, describe(frame.message))),
+      Corrupted(reason) => println(format("破損 {reason}")),
+    }
+  }
+  Ok(())
+}
+
+fn describe(message: Message) -> String {
+  match message {
+    Climate { temperature, humidity_percent } => {
+      format("気温 {} 湿度 {:.1} %", temperature.format_unit(Celsius, 3), humidity_percent)
+    },
+    Battery { voltage } => format("電池 {}", voltage.format_unit(Volt, 3)),
+  }
+}
+
+fn hex(bytes: Array[Int]) -> String {
+  bytes.iter().map(fn(byte) { format("{byte:02x}") }).collect().join(" ")
+}

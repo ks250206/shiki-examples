@@ -1,0 +1,29 @@
+// shiki run --policy policy.json
+
+import post.{Post, parse_post}
+import site.{build}
+
+const SOURCE: String = "content"
+
+const OUTPUT: String = "public"
+
+async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem } {
+  let pages = build(await read_posts()?)?
+  if !(await Fs.exists(OUTPUT)?) { await Fs.create_dir(OUTPUT)? }
+  for page in pages {
+    let path = format("{OUTPUT}/{}", page.path)
+    await Fs.replace_text(path, page.html)?
+    println(path)
+  }
+  Ok(())
+}
+
+async fn read_posts() -> Result[Array[Post], String] effects { Async, FileSystem } {
+  let mut posts: Array[Post] = []
+  for name in await Fs.list(SOURCE)? {
+    if !name.ends_with(".md") { continue }
+    let source = await Fs.read_text(format("{SOURCE}/{name}"))?
+    posts .= push(parse_post(name, source)?)
+  }
+  Ok(posts)
+}

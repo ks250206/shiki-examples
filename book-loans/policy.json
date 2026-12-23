@@ -1,0 +1,14 @@
+{
+  "databases": {
+    "library": {
+      "driver": "sqlite",
+      "path": "library.sqlite3",
+      "statements": {
+        "shelf": "SELECT books.id AS id, title, member FROM books LEFT JOIN loans ON book_id = books.id ORDER BY books.id",
+        "lend": "INSERT INTO loans(book_id, member) VALUES (?1, ?2)",
+        "give_back": "DELETE FROM loans WHERE book_id = ?1 AND member = ?2",
+        "record": "INSERT INTO history(book_id, member, event) VALUES (?1, ?2, ?3)"
+      }
+    }
+  }
+}

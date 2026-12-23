@@ -1,0 +1,20 @@
+module aim
+
+// いちばん遠くへ飛ぶ角度を探す。
+
+import flight.{Ball, Launch, fly}
+import std.optimize
+
+/// 決まった速さで打つとき、飛距離が最大になる打ち出し角（度）
+pub fn best_angle(ball: Ball, speed: Quantity[F64, Meter / Second]) -> Result[F64, String] {
+  // 最小化の関数に渡すので、飛距離の符号を反転する。
+  let shortfall = fn(x: Array[F64]) {
+    match fly(ball, Launch { speed, angle_degrees: x[0] }) {
+      Ok(landing) => -landing.distance.to(Meter),
+      Err(_) => 0.0,
+    }
+  }
+  let options = optimize.default_minimize_options()
+  let best = optimize.nelder_mead(shortfall, [45.0], options)?
+  Ok(best.x[0])
+}
