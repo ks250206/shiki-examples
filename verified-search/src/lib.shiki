@@ -45,8 +45,8 @@ pub fn insert_sorted(items: Array[Int], value: Int) -> Array[Int]
     invariant result.len() == items.len() + 1
     invariant result[hole] == value
     invariant result.is_permutation_of(items.push(value))
-    invariant forall i: Int :: forall j: Int ::
-  0 <= i && i < j && j < result.len() && i != hole && j != hole ==> result[i] <= result[j]
+    invariant forall i: Int :: forall j: Int :: 0 <= i && i < j && j < result.len() &&
+    i != hole && j != hole ==> result[i] <= result[j]
     invariant forall i: Int :: hole < i && i < result.len() ==> value <= result[i]
     decreases hole
   {
