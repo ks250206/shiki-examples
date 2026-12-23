@@ -1,0 +1,69 @@
+module chart
+
+// 勘定科目の一覧。科目を増やすときは、列挙子を足せば直すべき match を型検査が教える。
+
+/// 勘定科目の区分
+@derive(Eq, Hash, Ord)
+pub enum Category {
+  Asset,
+  Liability,
+  Equity,
+  Revenue,
+  Expense,
+}
+
+/// 勘定科目。宣言した順に試算表へ並ぶ
+@derive(Eq, Hash, Ord)
+pub enum Account {
+  Cash,
+  Receivable,
+  Payable,
+  Capital,
+  Sales,
+  Rent,
+  Supplies,
+}
+
+impl Account {
+  pub fn category(self: Self) -> Category {
+    match self {
+      Cash | Receivable => Asset,
+      Payable => Liability,
+      Capital => Equity,
+      Sales => Revenue,
+      Rent | Supplies => Expense,
+    }
+  }
+}
+
+impl Display for Account {
+  fn to_string(self: Self) -> String {
+    match self {
+      Cash => "現金",
+      Receivable => "売掛金",
+      Payable => "買掛金",
+      Capital => "資本金",
+      Sales => "売上",
+      Rent => "家賃",
+      Supplies => "消耗品費",
+    }
+  }
+}
+
+// 表示名の表を 1 つに保つため、to_string の結果から逆に引く。
+impl Parse for Account {
+  type Error = String
+
+  fn parse(text: String) -> Result[Account, String] {
+    let accounts: EnumSet[Account] = EnumSet.all()
+    accounts.iter()
+      .find(fn(account) { account.to_string() == text })
+      .ok_or(format("勘定科目 '{text}' はありません"))
+  }
+}
+
+@test
+fn finds_accounts_by_name() {
+  assert "売掛金".parse[Account]() == Ok(Receivable)
+  assert "売掛".parse[Account]().is_err()
+}

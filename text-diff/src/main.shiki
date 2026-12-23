@@ -1,0 +1,41 @@
+// shiki run --policy policy.json -- data/before.txt data/after.txt
+
+import diff.{Edit, Insert, Keep, Remove, diff}
+import std.cli
+
+/// 2 つのテキストファイルを行ごとに比べる
+@command(name = "text-diff", version = "0.1.0")
+struct Args {
+  /// 変更前のファイル
+  @arg(positional)
+  before: String,
+  /// 変更後のファイル
+  @arg(positional)
+  after: String,
+}
+
+async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem } {
+  let args: Args = await cli.parse()?
+  let before = await Fs.read_text(args.before)?
+  let after = await Fs.read_text(args.after)?
+  let edits = diff(before.lines(), after.lines())
+  for edit in edits { println(render(edit)) }
+  // diff コマンドと同じく、違いがあれば終了コードを 1 にする。
+  if edits.iter().any(is_change) { await cli.exit(1) }
+  Ok(())
+}
+
+fn render(edit: Edit[String]) -> String {
+  match edit {
+    Keep(line) => "  " + line,
+    Remove(line) => "- " + line,
+    Insert(line) => "+ " + line,
+  }
+}
+
+fn is_change(edit: Edit[String]) -> Bool {
+  match edit {
+    Keep(_) => false,
+    Remove(_) | Insert(_) => true,
+  }
+}

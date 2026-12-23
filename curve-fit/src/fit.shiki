@@ -1,0 +1,69 @@
+module fit
+
+// 測定点に合う曲線を、自動微分で求めた勾配を使って探す。
+//
+// モデルを普通の関数として書けば、導関数を手で書く必要はない。
+
+/// 係数と x から予測値を計算する関数
+pub type Model = fn(Array[F64], F64) -> F64
+
+pub struct Options {
+  /// 1 回の更新で動く大きさの目安
+  pub step: F64,
+  /// 更新の回数の上限
+  pub max_updates: Int,
+  /// 勾配の大きさがこれ以下になれば終える
+  pub tolerance: F64,
+}
+
+pub struct Fit {
+  pub parameters: Array[F64],
+  /// 残差の二乗平均平方根
+  pub rms: F64,
+  pub updates: Int,
+}
+
+// Adam の減衰率と、0 除算を防ぐ小さな値。
+const MOMENTUM_DECAY: F64 = 0.9
+const SCALE_DECAY: F64 = 0.999
+const EPSILON: F64 = 1.0e-12
+
+/// 残差の二乗平均が小さくなるように、initial から係数を動かす（Adam 法）
+pub fn fit(
+  model: Model,
+  points: Array[(F64, F64)],
+  initial: Array[F64],
+  options: Options,
+) -> Result[Fit, String] {
+  if points.is_empty() {
+    return Err("測定点がありません")
+  }
+  let loss = fn(parameters: Array[F64]) { mean_square(model, points, parameters) }
+  let mut parameters = initial
+  let mut momentum = Array.filled(initial.len(), 0.0)
+  let mut scale = Array.filled(initial.len(), 0.0)
+  for update in 1..=options.max_updates {
+    let (value, gradient) = parameters.value_and_grad(loss)?
+    if gradient.iter().all(fn(slope) { slope.abs() <= options.tolerance }) {
+      return Ok(Fit { parameters, rms: value.sqrt(), updates: update - 1 })
+    }
+    let momentum_bias = 1.0 - MOMENTUM_DECAY.powi(update)
+    let scale_bias = 1.0 - SCALE_DECAY.powi(update)
+    for (i, slope) in gradient.iter().enumerate() {
+      momentum[i] = MOMENTUM_DECAY * momentum[i] + (1.0 - MOMENTUM_DECAY) * slope
+      scale[i] = SCALE_DECAY * scale[i] + (1.0 - SCALE_DECAY) * slope * slope
+      let direction = momentum[i] / momentum_bias / ((scale[i] / scale_bias).sqrt() + EPSILON)
+      parameters[i] -= options.step * direction
+    }
+  }
+  Err(format("{} 回の更新では収束しませんでした", options.max_updates))
+}
+
+fn mean_square(model: Model, points: Array[(F64, F64)], parameters: Array[F64]) -> F64 {
+  let mut total = 0.0
+  for (x, y) in points {
+    let residual = model(parameters, x) - y
+    total += residual * residual
+  }
+  total / points.len().to_f64()
+}

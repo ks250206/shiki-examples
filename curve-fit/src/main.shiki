@@ -1,0 +1,37 @@
+import fit.{Options, fit}
+
+// 冷めていくコーヒーの温度。計算で作った見本で、(経過時間 / 分, 温度 / °C)。
+fn coffee() -> Array[(F64, F64)] {
+  [
+    (0.0, 85.2),
+    (5.0, 71.9),
+    (10.0, 61.1),
+    (15.0, 53.4),
+    (20.0, 46.4),
+    (30.0, 37.6),
+    (45.0, 29.9),
+    (60.0, 26.0),
+  ]
+}
+
+// ニュートンの冷却の法則: 室温 + 最初の温度差 × exp(-時間 / 時定数)
+fn cooling(parameters: Array[F64], minutes: F64) -> F64 {
+  let [room, difference, time_constant] = parameters else {
+    return F64.NAN
+  }
+  room + difference * (-minutes / time_constant).exp()
+}
+
+fn main() -> Result[Unit, String] effects { Console } {
+  let options = Options { step: 0.1, max_updates: 5_000, tolerance: 1.0e-6 }
+  let result = fit(cooling, coffee(), [20.0, 50.0, 10.0], options)?
+  let [room, difference, time_constant] = result.parameters else {
+    return Err("係数の数が違います")
+  }
+  println(format("室温      {room:.1} °C"))
+  println(format("温度差    {difference:.1} °C"))
+  println(format("時定数    {time_constant:.1} 分"))
+  println(format("残差      {:.2} °C（更新 {} 回）", result.rms, result.updates))
+  println(format("90 分後   {:.1} °C", cooling(result.parameters, 90.0)))
+  Ok(())
+}

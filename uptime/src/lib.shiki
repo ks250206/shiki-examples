@@ -1,0 +1,3 @@
+// サイトの死活監視。再試行と期限の規則を、通信から切り離して公開する。
+
+pub import probe.{Health, probe}

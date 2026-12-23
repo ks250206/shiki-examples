@@ -1,0 +1,24 @@
+// shiki run --policy policy.json
+// curl -X POST -H 'content-type: application/json' -d '{"title":"牛乳を買う"}' localhost:8080/tasks
+
+import api.{handle}
+import board.{Board}
+import std.web
+
+const ADDRESS: String = "127.0.0.1:8080"
+
+async fn main() -> Result[Unit, String] effects { Async, Console, Network } {
+  let server = await Http.listen(ADDRESS)?
+  println(format("http://{ADDRESS}/tasks で待ち受けています"))
+  let mut board = Board.empty()
+  loop {
+    // 1 秒待っても要求がなければ None になる。
+    let Some(incoming) = await web.accept(server)? else { continue }
+    let (next, response) = handle(board, incoming.request)
+    board = next
+    // 応答の途中で相手が切断しても、待ち受けは続ける。
+    if let Err(reason) = await web.respond(incoming, response) {
+      println(format("応答できませんでした: {reason}"))
+    }
+  }
+}

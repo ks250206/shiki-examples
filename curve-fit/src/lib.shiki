@@ -1,0 +1,3 @@
+// 自動微分による曲線の当てはめ。
+
+pub import fit.{Fit, Model, Options, fit}

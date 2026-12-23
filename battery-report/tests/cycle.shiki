@@ -1,0 +1,27 @@
+import battery_report.{Cycle, parse_trace}
+import std.test.{assert_approx}
+
+const HEADER: String = "time/s,I/mA,E/V\n"
+
+fn cycle_of(rows: String) -> Result[Cycle, String] {
+  Ok(Cycle.from_samples(parse_trace(HEADER + rows)?))
+}
+
+@test
+fn one_hour_at_constant_current() -> Result[Unit, String] {
+  let cycle = cycle_of("0,100,4.0\n3600,100,4.0\n")?
+  assert_approx(cycle.charging.charge.to(Milli[Ampere] * Hour), 100.0, 1e-9)?
+  assert_approx(cycle.charging.energy.to(Milli[Watt] * Hour), 400.0, 1e-9)
+}
+
+@test
+fn charging_and_discharging_do_not_cancel() -> Result[Unit, String] {
+  let cycle = cycle_of("0,100,4.0\n3600,100,4.0\n3601,-100,3.5\n7201,-100,3.5\n")?
+  assert_approx(cycle.coulombic_efficiency().ok_or("充電がない")?, 1.0, 1e-9)?
+  assert_approx(cycle.energy_efficiency().ok_or("充電がない")?, 0.875, 1e-3)
+}
+
+@test
+fn efficiency_needs_a_charge() {
+  assert cycle_of("0,-100,3.5\n60,-100,3.4\n").unwrap().coulombic_efficiency() == None
+}

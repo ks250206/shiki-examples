@@ -1,0 +1,72 @@
+module maze
+
+// 文字で描いた迷路。`S` から `G` まで、`#` を避けて上下左右に進む。
+
+import search.{Path, Problem, find_path}
+
+/// 左上を (0, 0) とする位置
+@derive(Eq, Hash, Ord)
+pub struct Position {
+  pub row: Int,
+  pub column: Int,
+}
+
+pub struct Maze {
+  cells: Array[Array[Char]],
+  start: Position,
+  goal: Position,
+}
+
+impl Maze {
+  pub fn parse(text: String) -> Result[Self, String] {
+    let cells = text.lines().iter().map(fn(line) { line.chars().collect() }).collect()
+    let start = locate(cells, 'S').ok_or("始点 S がありません")?
+    let goal = locate(cells, 'G').ok_or("ゴール G がありません")?
+    Ok(Maze { cells, start, goal })
+  }
+
+  pub fn solve(self: Self) -> Option[Path[Position]] { find_path(self, self.start) }
+
+  /// 道を `.` で描き込む
+  pub fn draw(self: Self, path: Path[Position]) -> String {
+    let steps = Set.from(path.steps)
+    self.cells.iter().enumerate().map(fn((row, line)) {
+      line.iter().enumerate().map(fn((column, cell)) {
+        if cell == ' ' && steps.contains(Position { row, column }) { '.' } else { cell }
+      }).collect_string()
+    }).collect().join("\n")
+  }
+
+  fn is_open(self: Self, position: Position) -> Bool {
+    let Position { row, column } = position
+    self.cells.get(row)?.get(column).is_some_and(fn(cell) { cell != '#' })
+  }
+}
+
+impl Problem for Maze {
+  type State = Position
+
+  fn moves(self: Self, state: Position) -> Array[(Position, Int)] {
+    let Position { row, column } = state
+    let neighbors = [
+      Position { row: row - 1, column },
+      Position { row: row + 1, column },
+      Position { row, column: column - 1 },
+      Position { row, column: column + 1 },
+    ]
+    neighbors.iter().filter(fn(next) { self.is_open(next) }).map(fn(next) { (next, 1) }).collect()
+  }
+
+  fn is_goal(self: Self, state: Position) -> Bool { state == self.goal }
+
+  // マンハッタン距離。壁がなくてもこれだけは歩く。
+  fn estimate(self: Self, state: Position) -> Int {
+    (state.row - self.goal.row).abs() + (state.column - self.goal.column).abs()
+  }
+}
+
+fn locate(cells: Array[Array[Char]], target: Char) -> Option[Position] {
+  cells.iter().enumerate().find_map(fn((row, line)) {
+    line.iter().position(fn(cell) { cell == target }).map(fn(column) { Position { row, column } })
+  })
+}

@@ -1,0 +1,52 @@
+module statement
+
+// 試算表と損益。仕訳の列を畳み込むだけの純粋な計算。
+
+import chart.{Account, Category, Asset, Liability, Equity, Revenue, Expense}
+import journal.{Entry, Posting, Debit, Credit}
+import money.{Yen, total}
+
+/// 試算表。すべての科目が残高を持ち、科目の区分に応じた側を正とする
+@derive(Eq)
+pub struct TrialBalance {
+  balances: EnumMap[Account, Yen],
+}
+
+impl TrialBalance {
+  pub fn from_entries(entries: Array[Entry]) -> Self {
+    let postings = entries.iter().flat_map(fn(entry) { entry.postings.iter() })
+    let balances = postings.fold(EnumMap.filled(Yen(0)), fn(balances, posting) {
+      balances.with(posting.account, balances[posting.account] + signed_amount(posting))
+    })
+    TrialBalance { balances }
+  }
+
+  pub fn amount(self: Self, account: Account) -> Yen { self.balances[account] }
+
+  /// 区分ごとの合計
+  pub fn category_total(self: Self, category: Category) -> Yen {
+    let accounts: EnumSet[Account] = EnumSet.all()
+    let members = accounts.iter().filter(fn(account) { account.category() == category })
+    total(members.map(fn(account) { self.amount(account) }))
+  }
+
+  /// 当期純利益。収益から費用を引く
+  pub fn net_income(self: Self) -> Yen {
+    self.category_total(Revenue) - self.category_total(Expense)
+  }
+
+  /// 資産 = 負債 + 純資産 + 純利益。貸借の一致した仕訳だけから作れば必ず成り立つ
+  pub fn is_balanced(self: Self) -> Bool {
+    let claims = self.category_total(Liability) + self.category_total(Equity)
+    self.category_total(Asset) == claims + self.net_income()
+  }
+}
+
+// 資産と費用は借方で増え、ほかは貸方で増える。
+fn signed_amount(posting: Posting) -> Yen {
+  let increases = match (posting.account.category(), posting.side) {
+    (Asset | Expense, Debit) | (Liability | Equity | Revenue, Credit) => true,
+    (Asset | Expense, Credit) | (Liability | Equity | Revenue, Debit) => false,
+  }
+  if increases { posting.amount } else { Yen(0) - posting.amount }
+}

@@ -1,0 +1,96 @@
+module release
+
+// リリースの段階を型で表す。
+//
+//   Draft --submit--> InReview --review--> Approved --deploy--> Deployed
+//     ^                   |
+//     +---- 差し戻し -----+
+//
+// 値は affine なので、次の段階へ進めた後に古い段階の値を使うと型エラーになる。
+// 承認前のデプロイや二重のデプロイは、実行するまでもなく書けない。
+
+pub newtype Draft = Unit
+pub newtype InReview = Unit
+pub newtype Approved = Unit
+pub newtype Deployed = Unit
+
+pub affine struct Release[Stage] {
+  version: String,
+  revision: Int,
+}
+
+/// 確認した人の判断
+@derive(Eq)
+pub enum Verdict {
+  Approve { reviewer: String },
+  RequestChanges { reviewer: String, reason: String },
+}
+
+/// レビューの結果。差し戻された場合は、直すための Draft を返す
+pub affine enum Outcome {
+  Passed(Release[Approved]),
+  Returned(Release[Draft], Array[String]),
+}
+
+const REQUIRED_APPROVALS: Int = 2
+
+pub fn draft(version: String) -> Release[Draft] {
+  Release { version, revision: 1 }
+}
+
+/// 指摘に対応し、改訂番号を進める
+pub fn revise(release: Release[Draft]) -> Release[Draft] {
+  let Release { version, revision } = release
+  Release { version, revision: revision + 1 }
+}
+
+pub fn submit(release: Release[Draft]) -> Release[InReview] {
+  let Release { version, revision } = release
+  Release { version, revision }
+}
+
+/// 指摘がなく、異なる 2 人以上が承認したときだけ通す
+pub fn review(release: Release[InReview], verdicts: Array[Verdict]) -> Outcome {
+  let Release { version, revision } = release
+  let problems = find_problems(verdicts)
+  if problems.is_empty() {
+    Passed(Release { version, revision })
+  } else {
+    Returned(Release { version, revision }, problems)
+  }
+}
+
+/// 本番に出す。publish が失敗したら Approved のまま戻るので、そのままやり直せる
+pub fn deploy(
+  release: Release[Approved],
+  publish: fn(String) -> Result[Unit, String] effects { | e },
+) -> Result[Release[Deployed], (Release[Approved], String)] effects { | e } {
+  let Release { version, revision } = release
+  match publish(format("{version}+r{revision}")) {
+    Ok(_) => Ok(Release { version, revision }),
+    Err(reason) => Err((Release { version, revision }, reason)),
+  }
+}
+
+/// 稼働中の版。Deployed になるまで呼べない
+pub fn live_version(release: Release[Deployed]) -> String {
+  let Release { version, revision } = release
+  format("{version}+r{revision}")
+}
+
+fn find_problems(verdicts: Array[Verdict]) -> Array[String] {
+  let requests = verdicts.iter().filter_map(fn(verdict) {
+    match verdict {
+      RequestChanges { reviewer, reason } => Some(format("{reviewer}: {reason}")),
+      Approve { .. } => None,
+    }
+  }).collect()
+  let approvers = verdicts.iter().filter_map(fn(verdict) {
+    match verdict {
+      Approve { reviewer } => Some(reviewer),
+      RequestChanges { .. } => None,
+    }
+  }).collect()
+  let missing = REQUIRED_APPROVALS - Set.from(approvers).len()
+  if missing > 0 { requests.push(format("承認があと {missing} 人必要です")) } else { requests }
+}

@@ -1,0 +1,20 @@
+module reading
+
+/// 測定値 1 件
+@derive(Eq)
+pub struct Reading {
+  pub seconds: Int,
+  pub celsius: F64,
+}
+
+/// `秒,温度` の行を読む
+pub fn parse_reading(line: String) -> Result[Reading, String] {
+  match line.split(",") {
+    [seconds, celsius] => {
+      let parsed = seconds.trim().to_int().zip(celsius.trim().to_f64())
+      let (seconds, celsius) = parsed.ok_or(format("数値として読めません: {line}"))?
+      Ok(Reading { seconds, celsius })
+    },
+    _ => Err(format("`秒,温度` の形ではありません: {line}")),
+  }
+}

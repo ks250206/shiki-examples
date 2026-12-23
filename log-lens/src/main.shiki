@@ -1,0 +1,83 @@
+// cat app.log | shiki run -- report --top 3
+// cat app.log | shiki run -- grep --level warn
+// cat app.log | shiki run -- check --max-errors 5
+
+import entry.{Debug, Error, Info, Level, Warn, parse_entry}
+import std.cli
+import summary.{Summary}
+
+/// 標準入力のログを調べる
+@command(name = "log-lens", version = "0.1.0")
+struct Args {
+  @arg(subcommand)
+  command: Command,
+}
+
+enum Command {
+  Report(ReportArgs),
+  Grep(GrepArgs),
+  Check(CheckArgs),
+}
+
+/// 重要度ごとの件数と、エラーの多い対象を表示する
+struct ReportArgs {
+  /// 表示する対象の数
+  @arg(short = "n", long = "top", default = "5")
+  top: Int,
+}
+
+/// 指定した重要度以上の行だけを表示する
+struct GrepArgs {
+  /// 表示する重要度の下限
+  @arg(short = "l", long = "level", default = "Warn")
+  level: Level,
+}
+
+/// エラーが多すぎれば終了コード 1 で終わる
+struct CheckArgs {
+  /// 許容するエラーの件数
+  @arg(long = "max-errors", default = "0")
+  max_errors: Int,
+}
+
+async fn main() -> Result[Unit, String] effects { Async, Console } {
+  let args: Args = await cli.parse()?
+  match args.command {
+    Report(options) => println(render(await summarize_stdin()?, options.top)),
+    Grep(options) => await grep_stdin(options.level)?,
+    Check(options) => {
+      let errors = await summarize_stdin()?.levels[Error]
+      println(format("エラー {errors} 件（許容 {} 件）", options.max_errors))
+      if errors > options.max_errors { await cli.exit(1) }
+    },
+  }
+  Ok(())
+}
+
+async fn summarize_stdin() -> Result[Summary, String] effects { Async, Console } {
+  let mut summary = Summary.empty()
+  while let Some(line) = await cli.read_line()? {
+    summary = summary.add_line(line)
+  }
+  Ok(summary)
+}
+
+async fn grep_stdin(minimum: Level) -> Result[Unit, String] effects { Async, Console } {
+  while let Some(line) = await cli.read_line()? {
+    if let Some(entry) = parse_entry(line) && entry.level >= minimum {
+      println(line)
+    }
+  }
+  Ok(())
+}
+
+fn render(summary: Summary, top: Int) -> String {
+  let levels = [Error, Warn, Info, Debug].iter().map(fn(level) {
+    format("{:<6}{:>6}", level.to_string(), summary.levels[level])
+  })
+  let targets = summary.worst_targets(top).iter().map(fn((target, count)) {
+    format("  {target:<12}{count:>4}")
+  })
+  let unreadable = format("読めない行 {}", summary.unreadable)
+  levels.chain([unreadable, "エラーの多い対象"].iter()).chain(targets).collect().join("\n")
+}

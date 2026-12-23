@@ -1,0 +1,39 @@
+import static_site.{Post, build, parse_post}
+
+fn post(file_name: String, title: String) -> Post {
+  parse_post(file_name, format("# {title}\n\n本文")).unwrap()
+}
+
+@test
+fn reads_the_date_address_and_title() {
+  let parsed = post("2026-04-01-first-post.md", "最初の記事")
+  assert (parsed.date, parsed.slug, parsed.title) == ("2026-04-01", "first-post", "最初の記事")
+}
+
+@test(cases = ["hello.md", "2026-4-1-hello.md", "2026-04-01.md"])
+fn rejects_other_file_names(name: String) {
+  assert parse_post(name, "# 題名\n").is_err()
+}
+
+@test
+fn needs_a_title() {
+  assert parse_post("2026-04-01-a.md", "本文だけ\n").is_err()
+}
+
+@test
+fn the_index_lists_the_newest_first() {
+  let pages = build([post("2026-01-01-old.md", "古い"), post("2026-02-01-new.md", "新しい")]).unwrap()
+  let (newer, _) = pages[0].html.split_once("古い").unwrap()
+  assert newer.contains("新しい")
+}
+
+@test
+fn titles_are_escaped() {
+  let pages = build([post("2026-01-01-a.md", "<script> & co")]).unwrap()
+  assert pages[0].html.contains("&lt;script&gt; &amp; co")
+}
+
+@test
+fn addresses_must_be_unique() {
+  assert build([post("2026-01-01-a.md", "一"), post("2026-02-01-a.md", "二")]).is_err()
+}

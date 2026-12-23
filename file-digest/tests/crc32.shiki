@@ -1,0 +1,29 @@
+import file_digest.{Crc32, crc32}
+import std.bytes
+
+// 仕様で定められた確認用の入力と検査値。
+@test
+fn matches_the_published_check_value() {
+  assert crc32(bytes.utf8("123456789").unwrap()) == 0xCBF43926u32
+}
+
+@test
+fn nothing_has_a_zero_checksum() {
+  assert crc32([]) == 0u32
+}
+
+@test
+fn splitting_the_input_does_not_change_the_result() {
+  let text = bytes.utf8("四季の言葉").unwrap()
+  for at in 0..=text.len() {
+    let split = Crc32.new().update(text[0..<at]).update(text[at..<text.len()])
+    assert split.finish() == crc32(text)
+  }
+}
+
+@test
+fn a_single_flipped_bit_is_noticed() {
+  let mut text = bytes.utf8("123456789").unwrap()
+  text[4] = text[4] ^ 1
+  assert crc32(text) != 0xCBF43926u32
+}

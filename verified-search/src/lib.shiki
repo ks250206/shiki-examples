@@ -1,0 +1,73 @@
+// 証明付きの整列と探索。`shiki prove` が、どんな配列と値についても契約が成り立つことを示す。
+//
+// 実際のプログラムでは標準の sorted() と binary_search() を使う。
+// ここでは、ループの不変条件の選び方を見せる。
+
+import std.proof.array.{is_sorted}
+
+/// 昇順の配列から target の位置を探す。同じ値が複数あれば、そのどれかを返す
+pub fn binary_search(items: Array[Int], target: Int) -> Option[Int]
+  requires is_sorted(items)
+  ensures match result {
+    Some(index) => 0 <= index && index < items.len() && items[index] == target,
+    None => forall i: Int :: 0 <= i && i < items.len() ==> items[i] != target,
+  }
+{
+  let mut low = 0
+  let mut high = items.len()
+  // target があるとすれば、必ず low 以上 high 未満の位置にある。
+  while low < high
+    invariant 0 <= low && low <= high && high <= items.len()
+    invariant forall i: Int :: 0 <= i && i < low ==> items[i] < target
+    invariant forall i: Int :: high <= i && i < items.len() ==> items[i] > target
+    decreases high - low
+  {
+    let middle = low + (high - low) / 2
+    if items[middle] == target {
+      return Some(middle)
+    }
+    if items[middle] < target { low = middle + 1 } else { high = middle }
+  }
+  None
+}
+
+/// 昇順の配列に value を加え、昇順のまま返す
+pub fn insert_sorted(items: Array[Int], value: Int) -> Array[Int]
+  requires is_sorted(items)
+  ensures is_sorted(result)
+  ensures result.is_permutation_of(items.push(value))
+{
+  let mut result = items.push(value)
+  let mut hole = items.len()
+  // value を後ろから前へ動かす。value の位置を除けば、いつも昇順になっている。
+  while hole > 0 && result[hole - 1] > value
+    invariant 0 <= hole && hole <= items.len()
+    invariant result.len() == items.len() + 1
+    invariant result[hole] == value
+    invariant result.is_permutation_of(items.push(value))
+    invariant forall i: Int :: forall j: Int :: 0 <= i && i < j && j < result.len() &&
+    i != hole && j != hole ==> result[i] <= result[j]
+    invariant forall i: Int :: hole < i && i < result.len() ==> value <= result[i]
+    decreases hole
+  {
+    result[hole] = result[hole - 1]
+    result[hole - 1] = value
+    hole -= 1
+  }
+  result
+}
+
+/// 挿入ソート
+pub fn insertion_sort(items: Array[Int]) -> Array[Int]
+  ensures is_sorted(result)
+  ensures result.is_permutation_of(items)
+{
+  let mut sorted: Array[Int] = []
+  for i in 0..<items.len()
+    invariant is_sorted(sorted)
+    invariant sorted.is_permutation_of(items.slice(0, i).unwrap())
+  {
+    sorted = insert_sorted(sorted, items[i])
+  }
+  sorted
+}

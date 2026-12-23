@@ -1,0 +1,88 @@
+module frame
+
+// 温湿度センサーの通信フレーム。バイト列の配置は、型の宣言がそのまま仕様になる。
+//
+//   | 0xA5 | 本文の長さ N | ヘッダー | 本文 N バイト | 検査値 |
+//
+// 検査値は、長さから本文の終わりまでの和の下位 8 ビット。
+
+/// フレームの先頭を示す値
+pub const SYNC: Int = 0xA5
+
+/// 種別と通し番号を 1 バイトに詰めたヘッダー
+@bitfield(U8, msb0)
+pub struct Header {
+  @bits(3) pub kind: U8,
+  @bits(5) pub sequence: U8,
+}
+
+@packet
+struct ClimateBody {
+  centi_celsius: I16Be,
+  humidity_permille: U16Be,
+}
+
+@packet
+struct BatteryBody {
+  millivolts: U16Be,
+}
+
+/// センサーから届いた知らせ
+@derive(Eq)
+pub enum Message {
+  Climate { temperature: Quantity[F64, Celsius], humidity_percent: F64 },
+  Battery { voltage: Quantity[F64, Volt] },
+}
+
+@derive(Eq)
+pub struct Frame {
+  pub sequence: Int,
+  pub message: Message,
+}
+
+/// ヘッダーと本文を読む。検査値は呼び出し側で確かめておく
+pub fn decode_frame(header: Int, body: Array[Int]) -> Result[Frame, String] {
+  let Header { kind, sequence } = Header.from_bytes([header])?
+  let message = match kind {
+    1 => {
+      let ClimateBody { centi_celsius, humidity_permille } = ClimateBody.from_bytes(body)?
+      Climate {
+        temperature: Quantity[F64, Celsius](centi_celsius.to_f64() / 100.0),
+        humidity_percent: humidity_permille.to_f64() / 10.0,
+      }
+    },
+    2 => {
+      let BatteryBody { millivolts } = BatteryBody.from_bytes(body)?
+      Battery { voltage: Quantity[F64, Milli[Volt]](millivolts.to_f64()) }
+    },
+    unknown => return Err(format("種別 {unknown} は未対応です")),
+  }
+  Ok(Frame { sequence: Int.from(sequence), message })
+}
+
+/// 送信するバイト列を作る。decode_frame と逆向きの変換
+pub fn encode_frame(frame: Frame) -> Result[Array[Int], String] {
+  let (kind, body) = match frame.message {
+    Climate { temperature, humidity_percent } => {
+      let centi_celsius = I16.try_from(to_count(temperature.to(Celsius) * 100.0)?)?
+      let humidity_permille = U16.try_from(to_count(humidity_percent * 10.0)?)?
+      (1u8, ClimateBody { centi_celsius, humidity_permille }.to_bytes())
+    },
+    Battery { voltage } => {
+      let millivolts = U16.try_from(to_count(voltage.to(Milli[Volt]))?)?
+      (2u8, BatteryBody { millivolts }.to_bytes())
+    },
+  }
+  let header = Header.try_from(kind, U8.try_from(frame.sequence)?)?
+  let content = [body.len()].concat(header.to_bytes()).concat(body)
+  Ok([SYNC].concat(content).push(checksum(content)))
+}
+
+pub fn checksum(content: Array[Int]) -> Int {
+  content.iter().fold(0, fn(sum, byte) { (sum + byte) % 256 })
+}
+
+// 送信する整数に丸める。
+fn to_count(value: F64) -> Result[Int, String] {
+  value.round().to_int().ok_or(format("{value} は送信できる値ではありません"))
+}

@@ -1,0 +1,28 @@
+import life.{World, advance, generations}
+
+fn after(text: String, steps: Int) -> World {
+  generations(World.parse(text)).nth(steps).unwrap()
+}
+
+@test
+fn a_block_never_changes() {
+  let block = "##\n##"
+  assert after(block, 10) == World.parse(block)
+}
+
+@test
+fn a_blinker_has_period_two() {
+  let blinker = "...\n###\n..."
+  assert after(blinker, 1) == World.parse(".#.\n.#.\n.#.")
+  assert after(blinker, 2) == World.parse(blinker)
+}
+
+@test
+fn a_lonely_cell_dies() {
+  assert after("#", 1).population() == 0
+}
+
+@test(snapshot)
+fn glider_after_eight_generations() -> String {
+  advance(".#.\n..#\n###", 8, 6, 6)
+}

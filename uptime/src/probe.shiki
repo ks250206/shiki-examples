@@ -1,0 +1,45 @@
+module probe
+
+// 1 つのサイトの監視。失敗したら間隔を空けて試し直し、試行ごとに期限を付ける。
+// 通信そのものは fetch に任せるので、ここには待つ・数える・諦めるの規則だけがある。
+
+import std.retry.{BackoffOptions, run_async}
+
+/// 監視の結果。attempts は応答までに試した回数
+@derive(Eq)
+pub enum Health {
+  Up { attempts: Int },
+  Down { reason: String },
+}
+
+impl Display for Health {
+  fn to_string(self: Self) -> String {
+    match self {
+      Up { attempts: 1 } => "正常",
+      Up { attempts } => format("正常（{attempts} 回目で応答）"),
+      Down { reason } => format("停止: {reason}"),
+    }
+  }
+}
+
+// 1 回の試行を待つ上限
+const TIMEOUT_MS: Int = 2_000
+
+/// 応答するまで試し、何回目で応答したか、最後の失敗の理由を返す。
+/// fetch は 0 から数えた試行の番号を受け取り、HTTP の状態コードを返す
+pub async fn probe(
+  backoff: BackoffOptions,
+  fetch: async fn(Int) -> Result[Int, String] effects { Async | e },
+) -> Health effects { Async, Clock | e } {
+  let outcome = await run_async(
+    backoff,
+    async fn(index: Int) -> Result[Int, String] effects { Async, Clock | e } {
+      let status = await Task.timeout(TIMEOUT_MS, fetch(index))??
+      if 200 <= status < 400 { Ok(index + 1) } else { Err(format("HTTP {status}")) }
+    },
+  )
+  match outcome {
+    Ok(attempts) => Up { attempts },
+    Err(reason) => Down { reason },
+  }
+}

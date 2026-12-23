@@ -1,0 +1,28 @@
+// shiki run --policy policy.json -- data/hello.txt data/numbers.txt
+
+import crc32.{crc32}
+import std.cli
+
+// 同時に開くファイルの数
+const PARALLEL: Int = 4
+
+/// ファイルの CRC-32 を表示する
+@command(name = "file-digest", version = "0.1.0")
+struct Args {
+  /// 調べるファイル
+  @arg(positional)
+  files: Array[String],
+}
+
+async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem } {
+  let args: Args = await cli.parse()?
+  let digests = await Task.all(args.files, PARALLEL, digest)
+  for (file, digest) in args.files.iter().zip(digests.iter()) {
+    println(format("{:08x}  {file}", digest?))
+  }
+  Ok(())
+}
+
+async fn digest(file: String) -> Result[U32, String] effects { Async, FileSystem } {
+  Ok(crc32(await Fs.read_bytes(file)?))
+}

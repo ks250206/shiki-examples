@@ -1,0 +1,32 @@
+import ball_flight.{Ball, Launch, best_angle, fly}
+
+fn ball(drag_coefficient: F64) -> Ball {
+  Ball {
+    mass: Quantity[F64, Gram](145.0),
+    diameter: Quantity[F64, Milli[Meter]](73.0),
+    drag_coefficient,
+  }
+}
+
+fn is_close(actual: F64, expected: F64, tolerance: F64) -> Bool {
+  (actual - expected).abs() <= tolerance
+}
+
+@test
+fn without_drag_the_flight_is_a_parabola() -> Result[Unit, String] {
+  let speed = Quantity[F64, Meter / Second](20.0)
+  let landing = fly(ball(0.0), Launch { speed, angle_degrees: 30.0 })?
+  // 飛距離 v² sin(2θ) / g、最高点 (v sin θ)² / 2g、滞空時間 2 v sin θ / g
+  assert is_close(landing.distance.to(Meter), 400.0 * 3.0.sqrt() / 2.0 / 9.80665, 1.0e-6)
+  assert is_close(landing.peak.to(Meter), 100.0 / (2.0 * 9.80665), 1.0e-6)
+  assert is_close(landing.time.to(Second), 20.0 / 9.80665, 1.0e-6)
+  Ok(())
+}
+
+@test
+fn drag_lowers_the_best_angle() -> Result[Unit, String] {
+  let speed = Quantity[F64, Meter / Second](40.0)
+  assert is_close(best_angle(ball(0.0), speed)?, 45.0, 0.01)
+  assert best_angle(ball(0.35), speed)? < 44.0
+  Ok(())
+}

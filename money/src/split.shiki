@@ -1,0 +1,42 @@
+module split
+
+import std.proof.array.{sum, sum_push}
+import std.proof.int.{min}
+
+// 金額計算の核。`shiki prove` が、契約をすべての入力について検査する。
+
+/// 税額の計算が Int に収まることを保証する上限（9,000 兆円）
+pub const MAX_AMOUNT: Int = 9_000_000_000_000_000
+
+/// 税額。結果は元の金額を超えない
+pub fn tax_of(amount: Int, percent: Int) -> Int
+  requires 0 <= amount && amount <= MAX_AMOUNT
+  requires 0 <= percent && percent <= 100
+  ensures 0 <= result && result <= amount
+  ensures 100 * result <= amount * percent && amount * percent < 100 * result + 100
+{
+  amount * percent / 100
+}
+
+/// total を parts 個に分ける。端数は先頭から 1 ずつ配る。
+/// 合計が total に戻ること、つまり 1 円も失わないことを証明する
+pub fn split_evenly(total: Int, parts: Int) -> Array[Int]
+  requires 0 <= total && total <= MAX_AMOUNT
+  requires 0 < parts
+  ensures result.len() == parts
+  ensures sum(result, result.len()) == total
+{
+  let base = total / parts
+  let extra = total % parts
+  let mut shares: Array[Int] = []
+  while shares.len() < parts
+    invariant shares.len() <= parts
+    invariant sum(shares, shares.len()) == shares.len() * base + min(shares.len(), extra)
+    decreases parts - shares.len()
+  {
+    let share = if shares.len() < extra { base + 1 } else { base }
+    sum_push(shares, share)
+    shares .= push(share)
+  }
+  shares
+}

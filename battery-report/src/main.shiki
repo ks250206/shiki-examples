@@ -1,0 +1,49 @@
+// shiki run --policy policy.json -- data/cycle.csv --svg cycle.svg
+
+import chart
+import cycle.{Cycle, Throughput}
+import std.cli
+import std.text.{pad_display_end}
+import trace.{parse_trace}
+
+/// 充放電の測定データから容量と効率を求める
+@command(name = "battery-report", version = "0.1.0")
+struct Args {
+  /// 測定データの CSV（列は time/s, I/mA, E/V）
+  @arg(positional)
+  data: String,
+  /// 電圧と電流のグラフを保存するファイル
+  @arg(long = "svg")
+  svg: Option[String],
+}
+
+async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem } {
+  let args: Args = await cli.parse()?
+  let samples = parse_trace(await Fs.read_text(args.data)?)?
+  println(summarize(Cycle.from_samples(samples)))
+  if let Some(path) = args.svg {
+    await Fs.replace_text(path, chart.render(args.data, samples)?)?
+  }
+  Ok(())
+}
+
+fn summarize(cycle: Cycle) -> String {
+  let rows = [
+    ("充電", describe(cycle.charging)),
+    ("放電", describe(cycle.discharging)),
+    ("クーロン効率", percent(cycle.coulombic_efficiency())),
+    ("エネルギー効率", percent(cycle.energy_efficiency())),
+  ]
+  let lines = rows.iter().map(fn((label, value)) { pad_display_end(label, 16, " ") + value })
+  lines.collect().join("\n")
+}
+
+fn describe(throughput: Throughput) -> String {
+  let capacity = throughput.charge.format_unit(Milli[Ampere] * Hour, 4)
+  let work = throughput.energy.format_unit(Milli[Watt] * Hour, 4)
+  format("{capacity}  {work}")
+}
+
+fn percent(ratio: Option[F64]) -> String {
+  ratio.map_or("-", fn(value) { format("{:.1} %", value * 100.0) })
+}

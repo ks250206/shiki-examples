@@ -1,0 +1,47 @@
+import book_loans.{Book, LoanError, give_back, lend, shelf}
+import std.db
+
+// データベースの代わりに答える。1 番の本だけが Sato さんに貸し出し中になっている。
+fn library(
+  op: String,
+  _database: String,
+  statement: String,
+  params: Array[Option[String]],
+) -> Result[(Int, Array[String], Array[Array[Option[String]]]), String] {
+  match (op, statement) {
+    ("query", "shelf") => db.rows(["id", "title", "member"], [
+      [Some("1"), Some("数学ガール"), Some("Sato")],
+      [Some("2"), Some("こころ"), None],
+    ]),
+    ("execute", "lend") if params[0] == Some("1") => Err("constraint: loans.book_id"),
+    ("execute", "give_back") if params != [Some("1"), Some("Sato")] => db.affected(0),
+    _ => db.affected(1),
+  }
+}
+
+@test
+async fn lists_who_has_each_book() effects { Async, Database } {
+  let books = (await Db.handle(shelf(), library)).unwrap_or([])
+  assert books == [
+    Book { id: 1, title: "数学ガール", member: Some("Sato") },
+    Book { id: 2, title: "こころ", member: None },
+  ]
+}
+
+@test
+async fn a_book_is_lent_once() effects { Async, Database } {
+  assert (await Db.handle(lend(2, "Kato"), library)).is_ok()
+  match await Db.handle(lend(1, "Kato"), library) {
+    Err(LoanError.NotAvailable { book }) => { assert book == 1 },
+    _ => { assert false },
+  }
+}
+
+@test
+async fn only_the_borrower_can_return_a_book() effects { Async, Database } {
+  assert (await Db.handle(give_back(1, "Sato"), library)).is_ok()
+  match await Db.handle(give_back(1, "Kato"), library) {
+    Err(LoanError.NotBorrowed { book, member }) => { assert (book, member) == (1, "Kato") },
+    _ => { assert false },
+  }
+}

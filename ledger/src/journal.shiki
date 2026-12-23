@@ -1,0 +1,91 @@
+module journal
+
+// 仕訳帳。貸借が一致しない仕訳は、値として作れない。
+
+import chart.{Account}
+import money.{Yen, total}
+
+@derive(Eq)
+pub enum Side {
+  Debit,
+  Credit,
+}
+
+/// 仕訳の 1 行
+@derive(Eq)
+pub struct Posting {
+  pub account: Account,
+  pub side: Side,
+  pub amount: Yen,
+}
+
+/// 1 件の取引。借方と貸方の合計が等しい
+@derive(Eq)
+pub struct Entry {
+  pub id: Int,
+  pub memo: String,
+  pub postings: Array[Posting],
+  invariant side_total(postings, Debit) == side_total(postings, Credit)
+}
+
+pub enum JournalError {
+  Malformed(String),
+  UnknownAccount { id: Int, reason: String },
+  UnknownSide { id: Int, name: String },
+  Unbalanced { id: Int, debit: Yen, credit: Yen },
+}
+
+impl Display for JournalError {
+  fn to_string(self: Self) -> String {
+    match self {
+      Malformed(reason) => format("仕訳帳を読めません: {reason}"),
+      UnknownAccount { id, reason } => format("仕訳 {id}: {reason}"),
+      UnknownSide { id, name } => format("仕訳 {id}: '{name}' は 借方 か 貸方 にしてください"),
+      Unbalanced { id, debit, credit } => {
+        format("仕訳 {id}: 借方 {debit} と貸方 {credit} が一致しません")
+      },
+    }
+  }
+}
+
+// CSV の 1 行。文字列のまま受け取り、意味の検査は Posting への変換で行う。
+struct Row {
+  id: Int,
+  memo: String,
+  account: String,
+  side: String,
+  amount: Int,
+}
+
+/// CSV を読む。同じ id の連続した行が 1 件の仕訳になる
+pub fn parse_journal(csv: String) -> Result[Array[Entry], JournalError] {
+  let rows: Array[Row] = Csv.decode(csv).map_err(fn(reason) { Malformed(reason) })?
+  let groups = rows.iter().group_by_key(fn(row) { row.id })
+  groups.iter().map(fn((id, group)) { to_entry(id, group) }).collect()
+}
+
+fn to_entry(id: Int, rows: Array[Row]) -> Result[Entry, JournalError] {
+  let postings: Array[Posting] = rows.iter().map(to_posting).collect()?
+  let debit = side_total(postings, Debit)
+  let credit = side_total(postings, Credit)
+  if debit != credit {
+    return Err(Unbalanced { id, debit, credit })
+  }
+  Ok(Entry { id, memo: rows[0].memo, postings })
+}
+
+fn to_posting(row: Row) -> Result[Posting, JournalError] {
+  let Row { id, account: name, side, amount, .. } = row
+  let account = name.parse[Account]().map_err(fn(reason) { UnknownAccount { id, reason } })?
+  let side = match side {
+    "借方" => Debit,
+    "貸方" => Credit,
+    name => return Err(UnknownSide { id, name }),
+  }
+  Ok(Posting { account, side, amount: Yen(amount) })
+}
+
+fn side_total(postings: Array[Posting], side: Side) -> Yen {
+  let matching = postings.iter().filter(fn(posting) { posting.side == side })
+  total(matching.map(fn(posting) { posting.amount }))
+}

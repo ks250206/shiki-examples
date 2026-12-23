@@ -1,0 +1,28 @@
+import std.test
+import verified_search.{binary_search, insert_sorted, insertion_sort}
+
+@test(cases = [(1, 0), (5, 2), (9, 4)])
+fn finds_each_position(target: Int, index: Int) {
+  assert binary_search([1, 3, 5, 7, 9], target) == Some(index)
+}
+
+@test(cases = [0, 4, 10])
+fn reports_a_missing_value(target: Int) {
+  assert binary_search([1, 3, 5, 7, 9], target) == None
+}
+
+@test
+fn inserts_at_both_ends_and_between() {
+  assert insert_sorted([], 1) == [1]
+  assert insert_sorted([2, 4], 1) == [1, 2, 4]
+  assert insert_sorted([2, 4], 3) == [2, 3, 4]
+  assert insert_sorted([2, 4], 5) == [2, 4, 5]
+}
+
+@test
+fn agrees_with_the_standard_sort() -> Result[Unit, String] {
+  test.for_all_ints(7, 100, 0, 10_000, fn(seed) {
+    let items = (0..<20).map(fn(i) { (seed * (i + 3) + i * i) % 97 }).collect()
+    insertion_sort(items) == items.sorted()
+  })
+}

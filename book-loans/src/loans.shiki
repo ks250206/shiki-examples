@@ -1,0 +1,68 @@
+module loans
+
+// 本の貸し出し。貸出の状態と履歴を、いつも同じトランザクションで書き換える。
+// SQL の文は policy.json に登録してあり、ここでは名前で呼ぶ。
+
+import std.db.{Constraint, DbError, check, describe}
+
+const LIBRARY: String = "library"
+
+/// 棚の 1 冊。借りている人がいなければ member は None
+@derive(Eq)
+pub struct Book {
+  pub id: Int,
+  pub title: String,
+  pub member: Option[String],
+}
+
+pub enum LoanError {
+  /// すでに貸し出し中か、棚にない本
+  NotAvailable { book: Int },
+  /// その人が借りていない本
+  NotBorrowed { book: Int, member: String },
+  Storage(DbError),
+}
+
+impl From[DbError] for LoanError {
+  fn from(error: DbError) -> Self { Storage(error) }
+}
+
+impl LoanError {
+  pub fn message(self: Self) -> String {
+    match self {
+      NotAvailable { book } => format("{book} 番の本は貸し出せません"),
+      NotBorrowed { book, member } => format("{member} さんは {book} 番の本を借りていません"),
+      Storage(error) => "データベース: " + describe(error),
+    }
+  }
+}
+
+pub async fn shelf() -> Result[Array[Book], LoanError] effects { Async, Database } {
+  Ok(check(await Db.query(LIBRARY, "shelf", ()))?)
+}
+
+/// 本を貸す
+pub async fn lend(book: Int, member: String) -> Result[Unit, LoanError] effects { Async, Database } {
+  let tx = check(await Db.begin(LIBRARY))?
+  // 途中で失敗して tx を手放すと、それまでの変更は取り消される。
+  match check(await Db.execute_in(tx, "lend", (book, member))) {
+    Ok(_) => (),
+    Err(Constraint(_)) => return Err(NotAvailable { book }),
+    Err(error) => return Err(Storage(error)),
+  }
+  check(await Db.execute_in(tx, "record", (book, member, "lend")))?
+  Ok(check(await Db.commit(tx))?)
+}
+
+/// 本を返す
+pub async fn give_back(book: Int, member: String) -> Result[Unit, LoanError]
+effects { Async, Database }
+{
+  let tx = check(await Db.begin(LIBRARY))?
+  let returned = check(await Db.execute_in(tx, "give_back", (book, member)))?
+  if returned == 0 {
+    return Err(NotBorrowed { book, member })
+  }
+  check(await Db.execute_in(tx, "record", (book, member, "return")))?
+  Ok(check(await Db.commit(tx))?)
+}

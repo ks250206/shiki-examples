@@ -1,0 +1,53 @@
+import bank_events.{Account, Amount, Command, Event, Refusal, decide, replay, run}
+import std.test
+
+fn yen(value: Int) -> Amount { Amount.try_from(value).unwrap() }
+
+fn opened() -> Event { Event.Opened { owner: "Sato" } }
+
+@test
+fn the_balance_is_the_sum_of_what_happened() {
+  let account = replay([opened(), Event.Deposited(yen(500)), Event.Withdrawn(yen(120))])
+  assert account == Account.Active { owner: "Sato", balance: 380 }
+}
+
+@test
+fn a_withdrawal_cannot_exceed_the_balance() {
+  let account = replay([opened(), Event.Deposited(yen(100))])
+  assert decide(account, Command.Withdraw(yen(101))) == Err(Refusal.InsufficientFunds { balance: 100 })
+  assert decide(account, Command.Withdraw(yen(100))) == Ok(Event.Withdrawn(yen(100)))
+}
+
+@test
+fn an_account_closes_only_when_empty() {
+  let history = [opened(), Event.Deposited(yen(100))]
+  assert run(history, [Command.Close]) == Err(Refusal.BalanceRemains { balance: 100 })
+  let events = [Event.Withdrawn(yen(100)), Event.Closed]
+  assert run(history, [Command.Withdraw(yen(100)), Command.Close]) == Ok(events)
+  assert decide(replay(history.concat(events)), Command.Deposit(yen(1))) == Err(Refusal.NotActive)
+}
+
+@test
+fn a_refused_command_discards_the_whole_batch() {
+  let commands = [Command.Deposit(yen(10)), Command.Withdraw(yen(20))]
+  assert run([opened()], commands) == Err(Refusal.InsufficientFunds { balance: 10 })
+}
+
+@test
+fn the_balance_never_goes_negative() -> Result[Unit, String] {
+  test.for_all_ints(3, 200, 1, 1_000_000, fn(seed) {
+    // 受け入れられた命令だけを残し、残高を見る。
+    let history = (0..<20).fold([opened()], fn(events, i) {
+      let amount = yen(seed * (i + 7) % 997 + 1)
+      let command = if (seed + i) % 3 == 0 { Command.Deposit(amount) } else { Command.Withdraw(amount) }
+      match decide(replay(events), command) {
+        Ok(event) => events.push(event),
+        Err(_) => events,
+      }
+    })
+    match replay(history) {
+      Account.Active { balance, .. } => balance >= 0,
+      _ => false,
+    }
+  })
+}

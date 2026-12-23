@@ -1,0 +1,63 @@
+module search
+
+// A* 探索。状態の表し方を Problem トレイトに任せ、迷路にもパズルにも同じ関数を使う。
+
+/// 探索する問題
+pub trait Problem {
+  /// 探索中の 1 つの状態
+  type State
+
+  /// 1 手で移れる状態と、その費用
+  fn moves(self: Self, state: Self.State) -> Array[(Self.State, Int)]
+
+  fn is_goal(self: Self, state: Self.State) -> Bool
+
+  /// ゴールまでの費用の見積もり。実際の費用を超えてはならない
+  fn estimate(self: Self, state: Self.State) -> Int
+}
+
+/// 見つかった道。steps は始点とゴールを含む
+@derive(Eq)
+pub struct Path[S] {
+  pub steps: Array[S],
+  pub cost: Int,
+}
+
+/// 費用が最小の道を探す。ゴールに届かなければ None
+pub fn find_path[S: Eq + Hash + Ord, P: Problem[State = S]](
+  problem: P,
+  start: S,
+) -> Option[Path[S]] {
+  let mut frontier = BinaryHeap.min_by_key(fn((priority, _, _)) { priority })
+  let mut best = Map.from([(start, 0)])
+  let mut came_from: Map[S, S] = Map.new()
+  frontier = frontier.push((problem.estimate(start), 0, start))
+
+  while let Some(((_, cost, state), rest)) = frontier.pop() {
+    frontier = rest
+    if problem.is_goal(state) {
+      return Some(Path { steps: retrace(came_from, state), cost })
+    }
+    // 取り出すまでの間に、もっと安い道が見つかっていれば古い候補を捨てる。
+    if best.get(state).is_some_and(fn(known) { known < cost }) { continue }
+    for (next, step_cost) in problem.moves(state) {
+      let next_cost = cost + step_cost
+      if best.get(next).map_or(true, fn(known) { next_cost < known }) {
+        best = best.insert(next, next_cost)
+        came_from = came_from.insert(next, state)
+        frontier = frontier.push((next_cost + problem.estimate(next), next_cost, next))
+      }
+    }
+  }
+  None
+}
+
+fn retrace[S: Eq + Hash + Ord](came_from: Map[S, S], goal: S) -> Array[S] {
+  let mut steps = [goal]
+  let mut current = goal
+  while let Some(previous) = came_from.get(current) {
+    steps .= push(previous)
+    current = previous
+  }
+  steps.reverse()
+}

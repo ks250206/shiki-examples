@@ -1,0 +1,37 @@
+module alarm
+
+// 温度の異常を判定する。値の揺れで警報が鳴ったり止んだりしないよう、
+// 鳴らす温度と止める温度を分ける。
+
+import reading.{Reading}
+
+pub struct Limits {
+  pub start: F64,
+  pub stop: F64,
+  invariant stop <= start
+}
+
+@derive(Eq)
+pub enum Alarm {
+  Quiet,
+  Ringing { since: Int },
+}
+
+@derive(Eq)
+pub enum Notice {
+  Started(Reading),
+  Stopped { at: Int, lasted: Int },
+}
+
+/// 測定値を 1 件受け取り、次の状態と、知らせることがあればそれを返す
+pub fn observe(alarm: Alarm, reading: Reading, limits: Limits) -> (Alarm, Option[Notice]) {
+  match alarm {
+    Quiet if reading.celsius >= limits.start => {
+      (Ringing { since: reading.seconds }, Some(Started(reading)))
+    },
+    Ringing { since } if reading.celsius <= limits.stop => {
+      (Quiet, Some(Stopped { at: reading.seconds, lasted: reading.seconds - since }))
+    },
+    Quiet | Ringing { .. } => (alarm, None),
+  }
+}

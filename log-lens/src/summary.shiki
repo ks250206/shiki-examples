@@ -1,0 +1,45 @@
+module summary
+
+// ログの集計。1 行ずつ畳み込むので、入力全体をメモリーに置かずに済む。
+
+import entry.{Entry, Error, Level, parse_entry}
+import std.order.{Reverse}
+
+/// ここまでに読んだ行の集計
+@derive(Eq)
+pub struct Summary {
+  pub levels: EnumMap[Level, Int],
+  pub failures: Map[String, Int],
+  pub unreadable: Int,
+}
+
+impl Summary {
+  pub fn empty() -> Self {
+    Summary { levels: EnumMap.filled(0), failures: Map.new(), unreadable: 0 }
+  }
+
+  /// 1 行を加えた集計を返す
+  pub fn add_line(self: Self, line: String) -> Self {
+    match parse_entry(line) {
+      Some(entry) => self.add(entry),
+      None => Summary { unreadable: self.unreadable + 1, ..self },
+    }
+  }
+
+  fn add(self: Self, entry: Entry) -> Self {
+    let Entry { level, target, .. } = entry
+    let failures = if level == Error {
+      self.failures.upsert(target, 1, fn(count) { count + 1 })
+    } else {
+      self.failures
+    }
+    Summary { levels: self.levels.with(level, self.levels[level] + 1), failures, ..self }
+  }
+
+  /// エラーの多い対象を、多い順に最大 limit 件
+  pub fn worst_targets(self: Self, limit: Int) -> Array[(String, Int)] {
+    let failures = self.failures.iter().collect()
+    let ranked = failures.sort_by_key(fn((target, count)) { (Reverse(count), target) })
+    ranked.iter().take(limit).collect()
+  }
+}

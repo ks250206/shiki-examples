@@ -1,0 +1,61 @@
+module cycle
+
+// 1 サイクル分の測定点から、容量・エネルギー・効率を求める。
+
+import trace.{Sample}
+
+/// 充電または放電で動いた電気量とエネルギー。どちらも 0 以上
+@derive(Eq)
+pub struct Throughput {
+  pub charge: Quantity[F64, Coulomb],
+  pub energy: Quantity[F64, Joule],
+}
+
+@derive(Eq)
+pub struct Cycle {
+  pub charging: Throughput,
+  pub discharging: Throughput,
+}
+
+impl Cycle {
+  /// 測定点の間を直線とみなして積分する
+  pub fn from_samples(samples: Array[Sample]) -> Self {
+    Cycle {
+      charging: integrate(samples, fn(current) { current }),
+      discharging: integrate(samples, fn(current) { -1.0 * current }),
+    }
+  }
+
+  /// 放電容量 / 充電容量。充電していなければ None
+  pub fn coulombic_efficiency(self: Self) -> Option[F64] {
+    ratio(self.discharging.charge.value(), self.charging.charge.value())
+  }
+
+  /// 放電エネルギー / 充電エネルギー。充電していなければ None
+  pub fn energy_efficiency(self: Self) -> Option[F64] {
+    ratio(self.discharging.energy.value(), self.charging.energy.value())
+  }
+}
+
+// orient で向きをそろえた電流のうち、正の部分だけを台形則で積分する。
+fn integrate(
+  samples: Array[Sample],
+  orient: fn(Quantity[F64, Ampere]) -> Quantity[F64, Ampere],
+) -> Throughput {
+  let none = Quantity[F64, Ampere](0.0)
+  let forward = fn(sample: Sample) {
+    let current = orient(sample.current)
+    if current > none { current } else { none }
+  }
+  let empty = Throughput { charge: Quantity[F64, Coulomb](0.0), energy: Quantity[F64, Joule](0.0) }
+  samples.iter().zip(samples.iter().skip(1)).fold(empty, fn(sum, (a, b)) {
+    let step = b.time - a.time
+    let charge = (forward(a) + forward(b)) * step / 2.0
+    let energy = (forward(a) * a.voltage + forward(b) * b.voltage) * step / 2.0
+    Throughput { charge: sum.charge + charge, energy: sum.energy + energy }
+  })
+}
+
+fn ratio(part: F64, whole: F64) -> Option[F64] {
+  if whole > 0.0 { Some(part / whole) } else { None }
+}

@@ -1,0 +1,74 @@
+// 円建ての金額と、1 円も失わない按分。
+//
+// Int をそのまま使わず newtype にすることで、個数や税率との取り違えを型検査で防ぐ。
+// 金額の規則は split.shiki の純粋な整数関数に置き、`shiki prove` で証明する。
+
+import split.{split_evenly, tax_of}
+
+pub import split.{MAX_AMOUNT}
+
+/// 円建ての金額。返金や値引きを表せるよう、負の値も許す
+@derive(Eq, Hash, Ord, Default)
+pub newtype Yen = Int
+
+impl Add for Yen {
+  type Output = Yen
+  fn add(self: Self, other: Yen) -> Yen { Yen(self.value() + other.value()) }
+}
+
+impl Sub for Yen {
+  type Output = Yen
+  fn sub(self: Self, other: Yen) -> Yen { Yen(self.value() - other.value()) }
+}
+
+/// 単価と数量の積。金額どうしの積には意味がないので、右辺は個数の Int に限る
+impl Mul[Int] for Yen {
+  type Output = Yen
+  fn mul(self: Self, count: Int) -> Yen { Yen(self.value() * count) }
+}
+
+impl Display for Yen {
+  fn to_string(self: Self) -> String { format("¥{:,}", self.value()) }
+}
+
+/// 金額の合計。空の列なら 0 円
+pub fn total(amounts: Iterator[Yen]) -> Yen {
+  amounts.fold(Yen(0), fn(sum, amount) { sum + amount })
+}
+
+/// 税額。1 円未満は切り捨てる
+pub fn tax(amount: Yen, percent: Int) -> Yen
+  requires 0 <= amount.value() && amount.value() <= MAX_AMOUNT
+  requires 0 <= percent && percent <= 100
+{
+  Yen(tax_of(amount.value(), percent))
+}
+
+/// 金額を parts 人で分ける。端数は先頭から 1 円ずつ配る
+pub fn allocate(amount: Yen, parts: Int) -> Array[Yen]
+  requires 0 <= amount.value() && amount.value() <= MAX_AMOUNT
+  requires parts > 0
+{
+  split_evenly(amount.value(), parts).iter().map(Yen).collect()
+}
+
+@test
+fn displays_with_separators() {
+  assert Yen(1234567).to_string() == "¥1,234,567"
+  assert Yen(-500).to_string() == "¥-500"
+}
+
+@test
+fn totals_an_empty_list_as_zero() {
+  assert total([].iter()) == Yen(0)
+}
+
+@test(cases = [(1000, 10, 100), (999, 8, 79), (0, 10, 0)])
+fn rounds_tax_down(amount: Int, percent: Int, expected: Int) {
+  assert tax(Yen(amount), percent) == Yen(expected)
+}
+
+@test
+fn gives_the_remainder_to_the_first_parts() {
+  assert allocate(Yen(1000), 3) == [Yen(334), Yen(333), Yen(333)]
+}

@@ -1,0 +1,11 @@
+// ライフゲーム。Shiki から使う API と、JavaScript に公開する関数。
+
+pub import world.{World, generations}
+
+import world
+
+/// text の盤面を steps 世代進めて描く。JavaScript からも呼べるよう、文字列と整数だけを受け渡す
+pub fn advance(text: String, steps: Int, rows: Int, columns: Int) -> String {
+  let last = world.generations(world.World.parse(text)).nth(steps.max(0))
+  last.map_or("", fn(world) { world.draw(rows, columns) })
+}

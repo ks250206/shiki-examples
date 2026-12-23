@@ -1,0 +1,49 @@
+import std.bytes
+import std.http
+import task_api.{Board, handle}
+
+// 要求を順に送り、最後の応答の状態コードと本文を返す。
+fn send(requests: Array[http.Request]) -> (Int, String) {
+  let start = (Board.empty(), http.empty(500))
+  let (_, last) = requests.iter().fold(start, fn((board, _), request) { handle(board, request) })
+  (last.status, bytes.from_utf8(last.body).unwrap())
+}
+
+fn post_task(body: String) -> http.Request {
+  http.with_json_body(http.post("/tasks"), body).unwrap()
+}
+
+@describe("追加") {
+  @test
+  fn returns_the_created_task() {
+    let expected = """{"done":false,"id":1,"title":"牛乳を買う"}"""
+    assert send([post_task("""{"title":" 牛乳を買う "}""")]) == (201, expected)
+  }
+
+  @test(cases = ["{}", "{\"title\":\"  \"}", "not json"])
+  fn rejects_a_bad_body(body: String) {
+    let (status, _) = send([post_task(body)])
+    assert status == 400
+  }
+}
+
+@describe("変更") {
+  @test
+  fn marks_a_task_as_done() {
+    let requests = [post_task("""{"title":"a"}"""), http.post("/tasks/1/done"), http.get("/tasks")]
+    assert send(requests) == (200, """[{"done":true,"id":1,"title":"a"}]""")
+  }
+
+  @test
+  fn deletes_a_task_once() {
+    let requests = [post_task("""{"title":"a"}"""), http.delete("/tasks/1")]
+    assert send(requests) == (204, "")
+    let (status, _) = send(requests.push(http.delete("/tasks/1")))
+    assert status == 404
+  }
+}
+
+@test
+fn explains_an_unknown_route() {
+  assert send([http.get("/nope")]) == (404, """{"error":"GET /nope はありません"}""")
+}

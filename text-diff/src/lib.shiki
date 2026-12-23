@@ -1,0 +1,3 @@
+// 2 つの列の違いを求める。
+
+pub import diff.{Edit, after_edits, before_edits, diff}

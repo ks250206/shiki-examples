@@ -1,0 +1,68 @@
+module entry
+
+/// 重要度。宣言した順に重くなる
+@derive(Eq, Ord)
+pub enum Level {
+  Debug,
+  Info,
+  Warn,
+  Error,
+}
+
+impl Parse for Level {
+  type Error = String
+
+  fn parse(text: String) -> Result[Level, String] {
+    match text {
+      "DEBUG" => Ok(Debug),
+      "INFO" => Ok(Info),
+      "WARN" => Ok(Warn),
+      "ERROR" => Ok(Error),
+      _ => Err(format("'{text}' は重要度ではありません")),
+    }
+  }
+}
+
+impl Display for Level {
+  fn to_string(self: Self) -> String {
+    match self {
+      Debug => "DEBUG",
+      Info => "INFO",
+      Warn => "WARN",
+      Error => "ERROR",
+    }
+  }
+}
+
+/// ログの 1 行。`時刻 レベル 対象: 本文` の形で書かれている
+@derive(Eq)
+pub struct Entry {
+  pub time: String,
+  pub level: Level,
+  pub target: String,
+  pub message: String,
+}
+
+/// 1 行を読む。形の合わない行は None
+pub fn parse_entry(line: String) -> Option[Entry] {
+  let (time, rest) = line.split_once(" ")?
+  let (level, rest) = rest.split_once(" ")?
+  let (target, message) = rest.split_once(": ")?
+  Some(Entry { time, level: level.parse[Level]().ok()?, target, message })
+}
+
+@test
+fn reads_the_four_parts() {
+  let expected = Entry {
+    time: "09:00:01",
+    level: Warn,
+    target: "db",
+    message: "slow query: 1200ms",
+  }
+  assert parse_entry("09:00:01 WARN db: slow query: 1200ms") == Some(expected)
+}
+
+@test(cases = ["", "09:00:01", "09:00:01 LOUD db: x", "09:00:01 WARN no colon"])
+fn ignores_other_shapes(line: String) {
+  assert parse_entry(line) == None
+}

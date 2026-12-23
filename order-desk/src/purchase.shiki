@@ -1,0 +1,88 @@
+module purchase
+
+// 注文の手順。在庫や決済をどう実現するかは決めず、必要な操作だけを effects に書く。
+
+import money.{Yen, tax}
+
+const TAX_PERCENT: Int = 10
+
+/// 1 回の注文で受け付ける数量
+@derive(Eq)
+pub newtype Count = Int where 1 <= self && self <= 100
+
+@derive(Eq)
+pub struct Order {
+  pub customer: String,
+  pub sku: String,
+  pub quantity: Count,
+}
+
+@derive(Eq)
+pub struct Receipt {
+  pub payment_id: String,
+  pub subtotal: Yen,
+  pub tax: Yen,
+}
+
+@derive(Eq)
+pub enum OrderError {
+  UnknownItem(String),
+  OutOfStock { sku: String, available: Int },
+  PaymentDeclined(String),
+}
+
+impl Display for OrderError {
+  fn to_string(self: Self) -> String {
+    match self {
+      UnknownItem(sku) => format("商品 {sku} は扱っていません"),
+      OutOfStock { sku, available } => format("商品 {sku} の在庫は残り {available} 個です"),
+      PaymentDeclined(reason) => format("決済できませんでした: {reason}"),
+    }
+  }
+}
+
+/// 商品の単価を調べる
+pub effect FindPrice(sku: String) -> Option[Yen]
+
+/// 在庫を取り置く
+pub effect Reserve(sku: String, count: Int) -> Result[Unit, OrderError]
+
+/// 取り置いた在庫を戻す
+pub effect Release(sku: String, count: Int) -> Unit
+
+/// 代金を請求し、決済番号を返す
+pub effect Charge(customer: String, amount: Yen) -> Result[String, OrderError]
+
+/// 注文を確定する。決済に失敗したら、取り置いた在庫を必ず戻す
+pub fn place_order(order: Order) -> Result[Receipt, OrderError]
+effects { FindPrice, Reserve, Release, Charge }
+{
+  let Order { customer, sku, quantity } = order
+  let count = quantity.value()
+  let price = FindPrice(sku).ok_or(UnknownItem(sku))?
+  Reserve(sku, count)?
+  errdefer { Release(sku, count) }
+
+  let subtotal = price * count
+  let tax = tax(subtotal, TAX_PERCENT)
+  let payment_id = Charge(customer, subtotal + tax)?
+  Ok(Receipt { payment_id, subtotal, tax })
+}
+
+/// place_order の操作に実装を与えて実行する。
+/// e には実装が必要とする効果だけが残るので、純粋な実装なら呼び出し側も純粋になる
+pub fn run_order(
+  order: Order,
+  find_price: fn(String) -> Option[Yen] effects { | e },
+  reserve: fn(String, Int) -> Result[Unit, OrderError] effects { | e },
+  release: fn(String, Int) -> Unit effects { | e },
+  charge: fn(String, Yen) -> Result[String, OrderError] effects { | e },
+) -> Result[Receipt, OrderError] effects { | e } {
+  let ordering = fn() effects { FindPrice, Reserve, Release, Charge } { place_order(order) }
+  let charging = fn() effects { FindPrice, Reserve, Release | e } {
+    Charge.handle(ordering, charge)
+  }
+  let releasing = fn() effects { FindPrice, Reserve | e } { Release.handle(charging, release) }
+  let reserving = fn() effects { FindPrice | e } { Reserve.handle(releasing, reserve) }
+  FindPrice.handle(reserving, find_price)
+}

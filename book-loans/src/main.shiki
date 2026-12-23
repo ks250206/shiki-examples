@@ -1,0 +1,57 @@
+// shiki run --policy policy.json -- lend 2 Sato
+
+import loans.{Book, LoanError, give_back, lend, shelf}
+import std.cli
+
+/// 本の貸し出しを記録する
+@command(name = "book-loans", version = "0.1.0")
+struct Args {
+  @arg(subcommand)
+  command: Command,
+}
+
+enum Command {
+  Shelf(ShelfArgs),
+  Lend(LoanArgs),
+  Return(LoanArgs),
+}
+
+/// 棚の本と、借りている人を表示する
+struct ShelfArgs {}
+
+/// 本の番号と借りる人を指定する
+struct LoanArgs {
+  /// 本の番号
+  @arg(positional)
+  book: Int,
+  /// 借りる人の名前
+  @arg(positional)
+  member: String,
+}
+
+async fn main() -> Result[Unit, String] effects { Async, Console, Database } {
+  let args: Args = await cli.parse()?
+  (await run(args.command)).map_err(fn(error) { error.message() })
+}
+
+async fn run(command: Command) -> Result[Unit, LoanError] effects { Async, Console, Database } {
+  match command {
+    Shelf(_) => {
+      for book in await shelf()? { println(describe_book(book)) }
+    },
+    Lend(LoanArgs { book, member }) => {
+      await lend(book, member)?
+      println(format("{member} さんに {book} 番の本を貸しました"))
+    },
+    Return(LoanArgs { book, member }) => {
+      await give_back(book, member)?
+      println(format("{member} さんから {book} 番の本が返りました"))
+    },
+  }
+  Ok(())
+}
+
+fn describe_book(book: Book) -> String {
+  let status = book.member.map_or("貸出可", fn(member) { format("{member} さんが貸出中") })
+  format("{} {} ({status})", book.id, book.title)
+}

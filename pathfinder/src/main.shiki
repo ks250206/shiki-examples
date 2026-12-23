@@ -1,0 +1,27 @@
+import jugs.{Jugs}
+import maze.{Maze}
+
+const MAZE: String = """
+  ###############
+  #S  #     #   #
+  # # # ### # # #
+  # #   #   # # #
+  # ##### ### # #
+  #     #     #G#
+  ###############
+  """
+
+fn main() -> Result[Unit, String] effects { Console } {
+  let maze = Maze.parse(MAZE)?
+  match maze.solve() {
+    Some(path) => println(format("{}\n{} 歩", maze.draw(path), path.cost)),
+    None => println("ゴールに届きません"),
+  }
+
+  let jugs = Jugs { left_size: 3, right_size: 5, target: 4 }
+  if let Some(path) = jugs.solve() {
+    let steps = path.steps.iter().map(fn(water) { format("{}/{}", water.left, water.right) })
+    println(format("水差し: {}", steps.collect().join(" → ")))
+  }
+  Ok(())
+}

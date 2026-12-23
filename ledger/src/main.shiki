@@ -1,0 +1,35 @@
+// shiki run --policy policy.json -- data/journal.csv
+
+import chart.{Account}
+import journal.{parse_journal}
+import statement.{TrialBalance}
+import money.{Yen}
+import std.cli
+import std.text.{pad_display_end}
+
+/// 仕訳帳から試算表と当期純利益を表示する
+@command(name = "ledger", version = "0.1.0")
+struct Args {
+  /// 仕訳帳の CSV
+  @arg(positional)
+  journal: String,
+}
+
+async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem } {
+  let args: Args = await cli.parse()?
+  let csv = await Fs.read_text(args.journal)?
+  let entries = parse_journal(csv).map_err(fn(error) { error.to_string() })?
+  println(render(TrialBalance.from_entries(entries)))
+  Ok(())
+}
+
+fn render(trial: TrialBalance) -> String {
+  let accounts: EnumSet[Account] = EnumSet.all()
+  let rows = accounts.iter().map(fn(account) { row(account.to_string(), trial.amount(account)) })
+  let income = row("当期純利益", trial.net_income())
+  rows.chain(["-".repeat(26), income].iter()).collect().join("\n")
+}
+
+fn row(label: String, amount: Yen) -> String {
+  format("{}{:>14}", pad_display_end(label, 12, " "), amount.to_string())
+}

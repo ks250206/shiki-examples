@@ -1,0 +1,58 @@
+module site
+
+// 記事の一覧から、書き出すページをすべて作る。ファイルには触れない。
+
+import post.{Post}
+import std.html
+
+const SITE_TITLE: String = "Shiki 日記"
+
+const STYLE: String = "body{max-width:40rem;margin:2rem auto;padding:0 1rem;font-family:sans-serif;line-height:1.8}"
+
+/// 書き出すページ
+@derive(Eq)
+pub struct Page {
+  pub path: String,
+  pub html: String,
+}
+
+/// 新しい順の目次と、各記事のページを作る。アドレスが重複していれば失敗する
+pub fn build(posts: Array[Post]) -> Result[Array[Page], String] {
+  let slugs = Set.from(posts.iter().map(fn(post) { post.slug }).collect())
+  if slugs.len() < posts.len() {
+    return Err("同じアドレスの記事があります")
+  }
+  let pages: Array[Page] = posts.iter().map(post_page).collect()?
+  Ok([index_page(posts)?].concat(pages))
+}
+
+fn index_page(posts: Array[Post]) -> Result[Page, String] {
+  let newest_first = posts.sort_by_key(fn(post) { post.date }).reverse()
+  let items: Array[String] = newest_first.iter().map(index_item).collect()?
+  let heading = html.tag("h1", [], SITE_TITLE)?
+  let list = html.raw_tag("ul", [], items.join(""))?
+  Ok(Page { path: "index.html", html: document(SITE_TITLE, heading + list)? })
+}
+
+fn index_item(post: Post) -> Result[String, String] {
+  let date = html.tag("time", [], post.date)?
+  let link = html.tag("a", [("href", post.file_name())], post.title)?
+  html.raw_tag("li", [], format("{date} {link}"))
+}
+
+fn post_page(post: Post) -> Result[Page, String] {
+  let date = html.tag("time", [], post.date)?
+  let back = html.raw_tag("p", [], html.tag("a", [("href", "index.html")], "目次へ")?)?
+  let body = html.raw_tag("article", [], date + post.body_html)? + back
+  Ok(Page { path: post.file_name(), html: document(post.title, body)? })
+}
+
+fn document(title: String, body: String) -> Result[String, String] {
+  let head = [
+    html.void_tag("meta", [("charset", "utf-8")])?,
+    html.void_tag("meta", [("name", "viewport"), ("content", "width=device-width")])?,
+    html.tag("title", [], title)?,
+    html.raw_tag("style", [], STYLE)?,
+  ].join("\n")
+  Ok(format("<!DOCTYPE html>\n<html lang=\"ja\">\n<head>\n{head}\n</head>\n<body>\n{body}\n</body>\n</html>\n"))
+}

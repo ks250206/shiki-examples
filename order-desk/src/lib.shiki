@@ -1,0 +1,4 @@
+// 注文・在庫・決済。手順は purchase、操作の実現は shop が受け持つ。
+
+pub import purchase.{Count, Order, OrderError, Receipt, place_order, run_order}
+pub import shop.{Item, serve}

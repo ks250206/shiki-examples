@@ -1,0 +1,67 @@
+module solver
+
+// 最後まで読み切って最善手を選ぶ。
+
+import board.{Board, Draw, Win}
+
+/// 手番の人から見た、互いに最善を尽くしたときの結果。よい順に大きい
+@derive(Eq, Ord)
+pub enum Prospect {
+  Losing,
+  Even,
+  Winning,
+}
+
+impl Prospect {
+  // 相手から見た結果。
+  fn reversed(self: Self) -> Self {
+    match self {
+      Losing => Winning,
+      Even => Even,
+      Winning => Losing,
+    }
+  }
+}
+
+pub fn prospect(board: Board) -> Prospect {
+  let (result, _) = evaluate(board, Map.new())
+  result
+}
+
+/// 最善の手。同じ結果になる手が複数あれば、番号の小さいマスを選ぶ
+pub fn best_move(board: Board) -> Option[Int] {
+  let mut known: Map[Board, Prospect] = Map.new()
+  let mut best: Option[(Prospect, Int)] = None
+  for cell in board.moves() {
+    let Some(next) = board.play(cell) else { continue }
+    let (theirs, updated) = evaluate(next, known)
+    known = updated
+    let ours = theirs.reversed()
+    if best.map_or(true, fn((record, _)) { ours > record }) { best = Some((ours, cell)) }
+  }
+  best.map(fn((_, cell)) { cell })
+}
+
+// 一度調べた盤面の結果を known に残し、違う手順で同じ盤面に来たら読み直さない。
+fn evaluate(board: Board, known: Map[Board, Prospect]) -> (Prospect, Map[Board, Prospect]) {
+  if let Some(result) = known.get(board) {
+    return (result, known)
+  }
+  let mut known = known
+  let result = match board.outcome() {
+    Some(Draw) => Even,
+    // 決着は、いつも直前に打った相手の勝ち。
+    Some(Win(_)) => Losing,
+    None => {
+      let mut best = Losing
+      for cell in board.moves() {
+        let Some(next) = board.play(cell) else { continue }
+        let (theirs, updated) = evaluate(next, known)
+        known = updated
+        best = best.max(theirs.reversed())
+      }
+      best
+    },
+  }
+  (result, known.insert(board, result))
+}

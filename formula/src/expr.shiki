@@ -1,0 +1,59 @@
+module expr
+
+/// 変数 x を 1 つ持つ整数式
+@derive(Eq)
+pub enum Expr {
+  Num(Int),
+  X,
+  Neg(Expr),
+  Add(Expr, Expr),
+  Mul(Expr, Expr),
+}
+
+/// x に値を入れて計算する。途中の値が Int に収まらなければ None
+pub fn evaluate(expr: Expr, x: Int) -> Option[Int] {
+  match expr {
+    Num(n) => Some(n),
+    X => Some(x),
+    Neg(inner) => 0.checked_sub(evaluate(inner, x)?),
+    Add(left, right) => evaluate(left, x)?.checked_add(evaluate(right, x)?),
+    Mul(left, right) => evaluate(left, x)?.checked_mul(evaluate(right, x)?),
+  }
+}
+
+/// x で微分する。結果は簡約しない
+pub fn derivative(expr: Expr) -> Expr {
+  match expr {
+    Num(_) => Num(0),
+    X => Num(1),
+    Neg(inner) => Neg(derivative(inner)),
+    Add(left, right) => Add(derivative(left), derivative(right)),
+    Mul(left, right) => Add(Mul(derivative(left), right), Mul(left, derivative(right))),
+  }
+}
+
+impl Display for Expr {
+  fn to_string(self: Self) -> String { show(self, Sum) }
+}
+
+// 式が現れる位置。右へ行くほど強く結び付く相手の中にある。
+@derive(Eq, Ord)
+enum Position {
+  Sum,
+  Product,
+  Operand,
+}
+
+// 位置より弱く結び付く式だけを括弧で囲む。
+fn show(expr: Expr, position: Position) -> String {
+  let (text, own) = match expr {
+    Num(n) if n < 0 => (n.to_string(), Product),
+    Num(n) => (n.to_string(), Operand),
+    X => ("x", Operand),
+    Neg(inner) => (format("-{}", show(inner, Operand)), Product),
+    Add(left, Neg(right)) => (format("{} - {}", show(left, Sum), show(right, Product)), Sum),
+    Add(left, right) => (format("{} + {}", show(left, Sum), show(right, Product)), Sum),
+    Mul(left, right) => (format("{} * {}", show(left, Product), show(right, Operand)), Product),
+  }
+  if own < position { format("({text})") } else { text }
+}

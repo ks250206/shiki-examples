@@ -1,0 +1,43 @@
+// shiki run --policy policy.json -- 127.0.0.1:8080/tasks 127.0.0.1:9999/
+
+import probe.{Down, Health, probe}
+import std.cli
+import std.http
+import std.retry
+import std.web
+
+/// 複数のサイトを並行して調べる
+@command(name = "uptime", version = "0.1.0")
+struct Args {
+  /// 調べるサイト（例: 127.0.0.1:8080/health）
+  @arg(positional)
+  sites: Array[String],
+}
+
+// 同時に調べるサイトの数
+const CONCURRENCY: Int = 8
+
+async fn main() -> Result[Unit, String] effects { Async, Clock, Console, Network } {
+  let args: Args = await cli.parse()?
+  let reports = await Task.all(args.sites, CONCURRENCY, inspect)
+  for (site, health) in args.sites.iter().zip(reports.iter()) {
+    println(format("{site}  {health}"))
+  }
+  if reports.iter().any(is_down) { await cli.exit(1) }
+  Ok(())
+}
+
+async fn inspect(site: String) -> Health effects { Async, Clock, Network } {
+  let backoff = retry.default_backoff_options(site.len())
+  await probe(backoff, async fn(_index: Int) -> Result[Int, String] effects { Async, Network } {
+    await fetch_status(site)
+  })
+}
+
+async fn fetch_status(site: String) -> Result[Int, String] effects { Async, Network } {
+  let (address, path) = site.split_once("/").ok_or("パスを / から書いてください")?
+  let response = await web.request(address, http.get("/" + path))?
+  Ok(response.status)
+}
+
+fn is_down(health: Health) -> Bool { health is Down { .. } }

@@ -1,0 +1,44 @@
+module crc32
+
+// CRC-32（IEEE 802.3）。zip や PNG と同じ検査値を求める。
+
+// 多項式 0x04C11DB7 のビットを逆順にした値。
+const POLYNOMIAL: U32 = 0xEDB88320
+
+/// 計算の途中経過。分割したデータを順に渡せる
+@derive(Eq)
+pub struct Crc32 {
+  state: U32,
+}
+
+impl Crc32 {
+  pub fn new() -> Self { Crc32 { state: U32.MAX } }
+
+  pub fn update(self: Self, bytes: Array[Int]) -> Self {
+    // 256 通りの表はコンパイル時に計算し、プログラムに埋め込む。
+    let table = comptime { build_table() }
+    let state = bytes.iter().fold(self.state, fn(state, byte) {
+      table[Int.from(state & 0xFF) ^ byte] ^ (state >> 8)
+    })
+    Crc32 { state }
+  }
+
+  pub fn finish(self: Self) -> U32 { self.state ^ U32.MAX }
+}
+
+/// 1 つのデータの検査値
+pub fn crc32(bytes: Array[Int]) -> U32 {
+  Crc32.new().update(bytes).finish()
+}
+
+fn build_table() -> Array[U32] {
+  let mut table: Array[U32] = []
+  for index in 0u32..<256u32 {
+    let mut entry = index
+    for _ in 0..<8 {
+      entry = if entry & 1 == 1 { (entry >> 1) ^ POLYNOMIAL } else { entry >> 1 }
+    }
+    table .= push(entry)
+  }
+  table
+}

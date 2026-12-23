@@ -1,0 +1,74 @@
+module pipeline
+
+// 3 つの段階を同時に動かし、チャネルでつなぐ。
+//
+//   行 --parse--> 測定値 --watch--> 知らせ --> report
+//
+// チャネルの容量が小さいので、後ろの段階が遅ければ前の段階が待つ。
+// どの段階も終わるときに両側のチャネルを閉じ、失敗しても他の段階を待たせ続けない。
+
+import alarm.{Alarm, Limits, Notice, Quiet, observe}
+import reading.{Reading, parse_reading}
+
+const CAPACITY: Int = 4
+
+/// lines を順に処理し、知らせが出るたびに report を呼ぶ
+pub async fn run(
+  lines: Array[String],
+  limits: Limits,
+  report: async fn(Notice) -> Unit effects { Async, Console },
+) -> Result[Unit, String] effects { Async, Console } {
+  let readings = await Channel.new[Reading](CAPACITY)?
+  let notices = await Channel.new[Notice](CAPACITY)?
+  let stages = await Task.join(
+    parse(lines, readings),
+    watch(readings, limits, notices),
+    deliver(notices, report),
+  )
+  // 最初に失敗した段階の理由を返す。
+  for stage in stages { stage? }
+  Ok(())
+}
+
+async fn parse(lines: Array[String], output: Channel[Reading]) -> Result[Unit, String]
+effects { Async }
+{
+  defer {
+    let _ = await Channel.close(output)
+  }
+  for line in lines {
+    await Channel.send(output, parse_reading(line)?)?
+  }
+  Ok(())
+}
+
+async fn watch(
+  input: Channel[Reading],
+  limits: Limits,
+  output: Channel[Notice],
+) -> Result[Unit, String] effects { Async } {
+  defer {
+    let _ = await Channel.close(input)
+  }
+  defer {
+    let _ = await Channel.close(output)
+  }
+  let mut alarm: Alarm = Quiet
+  while let Some(reading) = await Channel.recv(input)? {
+    let (next, notice) = observe(alarm, reading, limits)
+    alarm = next
+    if let Some(notice) = notice { await Channel.send(output, notice)? }
+  }
+  Ok(())
+}
+
+async fn deliver(
+  input: Channel[Notice],
+  report: async fn(Notice) -> Unit effects { Async, Console },
+) -> Result[Unit, String] effects { Async, Console } {
+  defer {
+    let _ = await Channel.close(input)
+  }
+  while let Some(notice) = await Channel.recv(input)? { await report(notice) }
+  Ok(())
+}

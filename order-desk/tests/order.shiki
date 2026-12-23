@@ -1,0 +1,57 @@
+import money.{Yen}
+import order_desk.{Count, Order, OrderError, Receipt, run_order}
+
+// 操作の順番を記録する店で注文を処理する。決済の結果はテストごとに決める。
+fn record(payment: Result[String, OrderError]) -> (Result[Receipt, OrderError], Array[String])
+  effects { State }
+{
+  let calls: Cell[Array[String]] = Cell.new([])
+  let note = fn(call: String) effects { State } { calls.update(fn(calls) { calls.push(call) }) }
+  let result = run_order(
+    Order { customer: "aoi", sku: "beans", quantity: Count.try_from(3).unwrap() },
+    fn(_) { Some(Yen(1000)) },
+    fn(sku, count) effects { State } {
+      note(format("reserve {sku} {count}"))
+      Ok(())
+    },
+    fn(sku, count) effects { State } { note(format("release {sku} {count}")) },
+    fn(customer, amount) effects { State } {
+      note(format("charge {customer} {amount}"))
+      payment
+    },
+  )
+  (result, calls.get())
+}
+
+@test
+fn charges_the_total_with_tax() effects { State } {
+  let (result, calls) = record(Ok("pay-1"))
+  assert result == Ok(Receipt { payment_id: "pay-1", subtotal: Yen(3000), tax: Yen(300) })
+  assert calls == ["reserve beans 3", "charge aoi ¥3,300"]
+}
+
+@test
+fn returns_the_stock_when_payment_fails() effects { State } {
+  let (result, calls) = record(Err(OrderError.PaymentDeclined("期限切れ")))
+  assert result == Err(OrderError.PaymentDeclined("期限切れ"))
+  assert calls == ["reserve beans 3", "charge aoi ¥3,300", "release beans 3"]
+}
+
+@test
+fn an_unknown_item_touches_nothing() {
+  // 純粋な実装だけを渡すと、テストにも効果が要らない。
+  let order = Order { customer: "aoi", sku: "tea", quantity: Count.try_from(1).unwrap() }
+  let result = run_order(
+    order,
+    fn(_) { None },
+    fn(_sku, _count) { panic("在庫に触れた") },
+    fn(_sku, _count) { panic("在庫に触れた") },
+    fn(_customer, _amount) { panic("請求した") },
+  )
+  assert result == Err(OrderError.UnknownItem("tea"))
+}
+
+@test(cases = [0, 101])
+fn quantity_has_a_range(count: Int) {
+  assert Count.try_from(count).is_err()
+}

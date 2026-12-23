@@ -1,0 +1,47 @@
+module jugs
+
+// 水差しパズル。目盛りのない 2 つの水差しで、決まった量を量り取る。
+
+import search.{Path, Problem, find_path}
+
+/// 2 つの水差しに入っている量
+@derive(Eq, Hash, Ord)
+pub struct Water {
+  pub left: Int,
+  pub right: Int,
+}
+
+pub struct Jugs {
+  pub left_size: Int,
+  pub right_size: Int,
+  pub target: Int,
+}
+
+impl Jugs {
+  pub fn solve(self: Self) -> Option[Path[Water]] { find_path(self, Water { left: 0, right: 0 }) }
+}
+
+impl Problem for Jugs {
+  type State = Water
+
+  fn moves(self: Self, state: Water) -> Array[(Water, Int)] {
+    let Water { left, right } = state
+    let to_right = left.min(self.right_size - right)
+    let to_left = right.min(self.left_size - left)
+    let results = [
+      Water { left: self.left_size, right },
+      Water { left, right: self.right_size },
+      Water { left: 0, right },
+      Water { left, right: 0 },
+      Water { left: left - to_right, right: right + to_right },
+      Water { left: left + to_left, right: right - to_left },
+    ]
+    results.iter().filter(fn(next) { next != state }).map(fn(next) { (next, 1) }).collect()
+  }
+
+  fn is_goal(self: Self, state: Water) -> Bool {
+    state.left == self.target || state.right == self.target
+  }
+
+  fn estimate(self: Self, _state: Water) -> Int { 0 }
+}

@@ -1,0 +1,39 @@
+import formula.{derivative, evaluate, parse, simplify}
+import std.test
+
+@test(cases = [
+  ("2 + 3", "5"),
+  ("1 * (x + 0)", "x"),
+  ("0 * x", "0"),
+  ("--x", "x"),
+  ("x + 9000000000000000000", "x + 9000000000000000000"),
+])
+fn simplifies(source: String, expected: String) {
+  assert simplify(parse(source).unwrap()).to_string() == expected
+}
+
+@test(cases = ["2*x+1", "2*(x+1)", "x-3*x", "x-(x+1)", "x*-x", "-(-1)"])
+fn printing_and_parsing_are_inverse(source: String) {
+  let expr = parse(source).unwrap()
+  assert parse(expr.to_string()) == Ok(expr)
+}
+
+@test
+fn differentiates_a_product() {
+  let slope = parse("x * (x + 3)").unwrap() |> derivative |> simplify
+  assert slope.to_string() == "x + 3 + x"
+}
+
+@test
+fn simplification_keeps_every_value() -> Result[Unit, String] {
+  let expr = parse("0 * x + (x - 0) * (2 * 3) - -(1 * x)").unwrap()
+  let simplified = simplify(expr)
+  test.for_all_ints(1, 200, -1000, 1000, fn(x) { evaluate(simplified, x) == evaluate(expr, x) })
+}
+
+@test
+fn overflow_is_none() {
+  let expr = parse("9223372036854775807 + x").unwrap()
+  assert evaluate(expr, 0) == Some(Int.MAX)
+  assert evaluate(expr, 1) == None
+}
