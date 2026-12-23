@@ -1,0 +1,37 @@
+import std.test
+import text_diff.{Edit, after_edits, before_edits, diff}
+
+@test
+fn keeps_the_longest_common_part() {
+  let edits = diff("abcd".chars().collect(), "acbd".chars().collect())
+  let kept = edits.iter().filter(fn(edit) {
+    match edit {
+      Edit.Keep(_) => true,
+      _ => false,
+    }
+  })
+  assert kept.count() == 3
+}
+
+@test
+fn a_replaced_line_is_removed_then_inserted() {
+  assert diff(["a", "b"], ["a", "c"]) == [Edit.Keep("a"), Edit.Remove("b"), Edit.Insert("c")]
+}
+
+@test
+fn both_sides_can_be_empty() {
+  let nothing: Array[Int] = []
+  assert diff(nothing, nothing) == []
+  assert diff([1], nothing) == [Edit.Remove(1)]
+  assert diff(nothing, [1]) == [Edit.Insert(1)]
+}
+
+@test
+fn edits_restore_both_sides() -> Result[Unit, String] {
+  test.for_all_ints(11, 200, 0, 1_000_000, fn(seed) {
+    let before = (0..<12).map(fn(i) { seed / (i + 1) % 4 }).collect()
+    let after = (0..<9).map(fn(i) { seed / (i + 3) % 4 }).collect()
+    let edits = diff(before, after)
+    before_edits(edits) == before && after_edits(edits) == after
+  })
+}

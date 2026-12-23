@@ -1,0 +1,29 @@
+module checked
+
+// 失敗を途中で打ち切らずに集める検査。
+//
+// `?` は最初の失敗で戻る。設定ファイルの誤りは一度に全部知りたいので、
+// 検査を both でつなぎ、両方の問題を残す。
+
+/// 設定の問題点
+@derive(Eq)
+pub struct Problem {
+  /// `区分.項目` の形の場所
+  pub at: String,
+  pub reason: String,
+}
+
+pub type Checked[T] = Result[T, Array[Problem]]
+
+pub fn problem[T](at: String, reason: String) -> Checked[T] {
+  Err([Problem { at, reason }])
+}
+
+/// 2 つの検査の結果をまとめる。両方とも失敗していれば、両方の問題を返す
+pub fn both[A, B](first: Checked[A], second: Checked[B]) -> Checked[(A, B)] {
+  match (first, second) {
+    (Ok(a), Ok(b)) => Ok((a, b)),
+    (Err(problems), Ok(_)) | (Ok(_), Err(problems)) => Err(problems),
+    (Err(problems), Err(more)) => Err(problems.concat(more)),
+  }
+}

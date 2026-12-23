@@ -1,0 +1,49 @@
+import tic_tac_toe.{Board, Outcome, Player, Prospect, best_move, prospect}
+
+fn play(cells: Array[Int]) -> Board {
+  cells.iter().fold(Board.new(), fn(board, cell) { board.play(cell).unwrap() })
+}
+
+@test
+fn three_in_a_row_wins() {
+  let board = play([0, 3, 1, 4, 2])
+  assert board.outcome() == Some(Outcome.Win(Player.Cross))
+  assert board.moves() == []
+}
+
+@test
+fn a_taken_or_missing_cell_cannot_be_played() {
+  assert play([4]).play(4) == None
+  assert play([4]).play(9) == None
+}
+
+@test
+fn takes_a_win_and_blocks_a_threat() {
+  assert best_move(play([0, 3, 1, 4])) == Some(2)
+  assert best_move(play([0, 4, 1])) == Some(2)
+}
+
+@test
+fn perfect_play_is_a_draw() {
+  assert prospect(Board.new()) == Prospect.Even
+}
+
+@test
+fn the_solver_never_loses() {
+  // 時間を抑えるため、角と中央から始まる対局だけを調べる。
+  for opening in [0, 4] {
+    let board = play([opening])
+    assert never_loses(board.play(best_move(board).unwrap()).unwrap())
+  }
+}
+
+// X のあらゆる手に最善手で応じ、X が勝つ筋がないことを確かめる。
+fn never_loses(board: Board) -> Bool {
+  board.moves().iter().all(fn(cell) {
+    let after = board.play(cell).unwrap()
+    match best_move(after) {
+      Some(reply) => never_loses(after.play(reply).unwrap()),
+      None => after.outcome() != Some(Outcome.Win(Player.Cross)),
+    }
+  })
+}

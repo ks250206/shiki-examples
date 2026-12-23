@@ -1,0 +1,89 @@
+// 出来事の積み重ねで表す口座（イベントソーシング）。
+//
+// 残高は保存しない。起きた出来事だけを残し、必要なときに最初から足し合わせて求める。
+//
+//   命令 --decide--> 出来事 --apply--> 次の状態
+
+/// 正の金額（円）
+@derive(Eq, Ord)
+pub newtype Amount = Int where 1 <= self && self <= 1_000_000_000
+
+/// 口座への頼みごと。断られることがある
+pub enum Command {
+  Open { owner: String },
+  Deposit(Amount),
+  Withdraw(Amount),
+  Close,
+}
+
+/// すでに起きたこと。取り消せない
+@derive(Eq)
+pub enum Event {
+  Opened { owner: String },
+  Deposited(Amount),
+  Withdrawn(Amount),
+  Closed,
+}
+
+@derive(Eq)
+pub enum Account {
+  Missing,
+  Active { owner: String, balance: Int },
+  Ended,
+}
+
+@derive(Eq)
+pub enum Refusal {
+  AlreadyOpened,
+  NotActive,
+  InsufficientFunds { balance: Int },
+  BalanceRemains { balance: Int },
+}
+
+/// 命令を受け入れるか決める。受け入れたら、起きた出来事を返す
+pub fn decide(account: Account, command: Command) -> Result[Event, Refusal] {
+  match (account, command) {
+    (Missing, Open { owner }) => Ok(Opened { owner }),
+    (Active { .. } | Ended, Open { .. }) => Err(AlreadyOpened),
+    (Missing | Ended, Deposit(_) | Withdraw(_) | Close) => Err(NotActive),
+    (Active { .. }, Deposit(amount)) => Ok(Deposited(amount)),
+    (Active { balance, .. }, Withdraw(amount)) => {
+      if amount.value() <= balance { Ok(Withdrawn(amount)) } else { Err(InsufficientFunds { balance }) }
+    },
+    (Active { balance, .. }, Close) => {
+      if balance == 0 { Ok(Closed) } else { Err(BalanceRemains { balance }) }
+    },
+  }
+}
+
+/// 出来事を 1 つ反映する。すでに起きたことなので、断らない
+pub fn apply(account: Account, event: Event) -> Account {
+  match (account, event) {
+    (_, Opened { owner }) => Active { owner, balance: 0 },
+    (Active { owner, balance }, Deposited(amount)) => {
+      Active { owner, balance: balance + amount.value() }
+    },
+    (Active { owner, balance }, Withdrawn(amount)) => {
+      Active { owner, balance: balance - amount.value() }
+    },
+    (_, Closed) => Ended,
+    (Missing | Ended, Deposited(_) | Withdrawn(_)) => account,
+  }
+}
+
+/// 出来事の列から、いまの状態を求める
+pub fn replay(events: Array[Event]) -> Account {
+  events.iter().fold(Missing, apply)
+}
+
+/// 命令を順に実行し、起きた出来事をすべて返す。1 つでも断られたら、何も起きなかったことにする
+pub fn run(history: Array[Event], commands: Array[Command]) -> Result[Array[Event], Refusal] {
+  let mut account = replay(history)
+  let mut happened: Array[Event] = []
+  for command in commands {
+    let event = decide(account, command)?
+    account = apply(account, event)
+    happened .= push(event)
+  }
+  Ok(happened)
+}

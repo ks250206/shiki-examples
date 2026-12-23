@@ -1,0 +1,40 @@
+import stream_pipeline.{Alarm, Limits, Notice, Reading, observe, parse_reading, run}
+
+fn limits() -> Limits { Limits { start: 80.0, stop: 75.0 } }
+
+@test
+fn small_swings_do_not_stop_the_alarm() {
+  let ringing = Alarm.Ringing { since: 10 }
+  assert observe(ringing, Reading { seconds: 20, celsius: 79.0 }, limits()) == (ringing, None)
+  let stopped = Some(Notice.Stopped { at: 30, lasted: 20 })
+  assert observe(ringing, Reading { seconds: 30, celsius: 75.0 }, limits()) == (Alarm.Quiet, stopped)
+}
+
+@test(cases = ["", "10", "10,high", "a,20.0", "1,2,3"])
+fn rejects_malformed_lines(line: String) {
+  assert parse_reading(line).is_err()
+}
+
+async fn show(notice: Notice) -> Unit effects { Async, Console } {
+  match notice {
+    Notice.Started(reading) => println(format("start {}", reading.seconds)),
+    Notice.Stopped { at, .. } => println(format("stop {at}")),
+  }
+}
+
+@test
+async fn notices_arrive_in_order() effects { Async, Console } {
+  // 容量より多い行を流しても、順番どおりに最後まで届く。
+  let lines = (0..<40).map(fn(i) { format("{i},{}", if i % 10 < 5 { 90 } else { 20 }) }).collect()
+  let (result, output) = await Console.capture(run(lines, limits(), show))
+  assert result == Ok(())
+  assert output.lines().take(3) == ["start 0", "stop 5", "start 10"]
+  assert output.lines().len() == 8
+}
+
+@test
+async fn a_bad_line_stops_every_stage() effects { Async, Console } {
+  let (result, output) = await Console.capture(run(["0,90", "oops", "20,20"], limits(), show))
+  assert result.is_err_and(fn(reason) { reason.contains("oops") })
+  assert output == "start 0\n"
+}

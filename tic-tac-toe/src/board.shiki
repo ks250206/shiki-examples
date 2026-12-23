@@ -1,0 +1,88 @@
+module board
+
+// 三目並べの盤面。手を打つたびに新しい盤面を返す。
+
+@derive(Eq, Hash)
+pub enum Player {
+  Cross,
+  Circle,
+}
+
+impl Player {
+  pub fn opponent(self: Self) -> Self {
+    match self {
+      Cross => Circle,
+      Circle => Cross,
+    }
+  }
+}
+
+@derive(Eq)
+pub enum Outcome {
+  Win(Player),
+  Draw,
+}
+
+/// マスは左上から右へ 0 から 8 の番号で表す
+@derive(Eq, Hash)
+pub struct Board {
+  cells: Array[Option[Player]],
+  pub turn: Player,
+}
+
+const SIZE: Int = 9
+
+// 縦・横・斜めの、そろえば勝ちになる 3 マス。
+fn lines() -> Array[(Int, Int, Int)] {
+  let rows = [(0, 1, 2), (3, 4, 5), (6, 7, 8)]
+  let columns = [(0, 3, 6), (1, 4, 7), (2, 5, 8)]
+  rows.concat(columns).concat([(0, 4, 8), (2, 4, 6)])
+}
+
+impl Board {
+  pub fn new() -> Self { Board { cells: Array.filled(SIZE, None), turn: Cross } }
+
+  /// 手番の人が打った後の盤面。埋まったマスや、決着の後には打てない
+  pub fn play(self: Self, cell: Int) -> Option[Self] {
+    if self.outcome().is_some() || self.cells.get(cell) != Some(None) {
+      return None
+    }
+    let mut cells = self.cells
+    cells[cell] = Some(self.turn)
+    Some(Board { cells, turn: self.turn.opponent() })
+  }
+
+  /// 打てるマスの番号
+  pub fn moves(self: Self) -> Array[Int] {
+    if self.outcome().is_some() {
+      return []
+    }
+    (0..<SIZE).filter(fn(cell) { self.cells[cell].is_none() }).collect()
+  }
+
+  /// 決着。まだ続くなら None
+  pub fn outcome(self: Self) -> Option[Outcome] {
+    for (a, b, c) in lines() {
+      match [self.cells[a], self.cells[b], self.cells[c]] {
+        [Some(first), Some(second), Some(third)] if first == second && second == third => {
+          return Some(Win(first))
+        },
+        _ => (),
+      }
+    }
+    if self.cells.iter().all(fn(cell) { cell.is_some() }) { Some(Draw) } else { None }
+  }
+}
+
+impl Display for Board {
+  fn to_string(self: Self) -> String {
+    let marks = self.cells.iter().map(fn(cell) {
+      match cell {
+        Some(Cross) => "X",
+        Some(Circle) => "O",
+        None => ".",
+      }
+    }).collect()
+    marks.chunks(3).iter().map(fn(row) { row.join(" ") }).collect().join("\n")
+  }
+}

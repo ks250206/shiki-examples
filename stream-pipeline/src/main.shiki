@@ -1,0 +1,24 @@
+// shiki run < data/oven.csv
+
+import alarm.{Limits, Notice, Started, Stopped}
+import pipeline.{run}
+import std.cli
+
+async fn main() -> Result[Unit, String] effects { Async, Console } {
+  await run(await read_lines()?, Limits { start: 80.0, stop: 75.0 }, announce)
+}
+
+async fn read_lines() -> Result[Array[String], String] effects { Async, Console } {
+  let mut lines: Array[String] = []
+  while let Some(line) = await cli.read_line()? { lines .= push(line) }
+  Ok(lines)
+}
+
+async fn announce(notice: Notice) -> Unit effects { Async, Console } {
+  match notice {
+    Started(reading) => {
+      println(format("{:>4} 秒  警報 {:.1} °C", reading.seconds, reading.celsius))
+    },
+    Stopped { at, lasted } => println(format("{at:>4} 秒  復帰（{lasted} 秒間）")),
+  }
+}

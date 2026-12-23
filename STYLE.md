@@ -31,6 +31,7 @@
 
 - 「ない」だけなら `Option`、理由が要るなら `Result` を返し、`?` でつなぎます。
 - ライブラリの失敗は列挙型で表し、文章は `Display` に集めます（[`ParseError`](formula/src/parser.shiki)）。文字列にするのは `main` の近くだけです。
+- `?` は最初の失敗で戻ります。入力の誤りを一度に全部知らせたいときは、失敗を配列に集めます（[`both`](config-check/src/checked.shiki)）。
 - 途中まで進めた作業の取り消しは `errdefer` に書きます。成功と失敗の両方で要る後始末は `defer` です。
 - `unwrap` はテストの中だけで使います。
 

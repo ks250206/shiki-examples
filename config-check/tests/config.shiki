@@ -1,0 +1,37 @@
+import config_check.{Config, LogLevel, Port, Tls, Workers, parse_config}
+
+fn problem_places(text: String) -> Array[String] {
+  match parse_config(text) {
+    Ok(_) => [],
+    Err(problems) => problems.iter().map(fn(problem) { problem.at }).collect(),
+  }
+}
+
+@test
+fn missing_items_take_their_defaults() {
+  assert parse_config("[server]\nhost = a.test\n") == Ok(Config {
+    host: "a.test",
+    port: Port.try_from(8080).unwrap(),
+    workers: Workers.try_from(4).unwrap(),
+    log_level: LogLevel.Normal,
+    tls: None,
+  })
+}
+
+@test
+fn reports_every_problem_at_once() {
+  let text = "[server]\nport = 0\nworkers = x\n[log]\nlevel = loud\n[tls]\nkey = k\n"
+  assert problem_places(text) == [
+    "server.host",
+    "server.port",
+    "server.workers",
+    "log.level",
+    "tls.certificate",
+  ]
+}
+
+@test
+fn reads_the_certificate_and_key_together() {
+  let config = parse_config("[server]\nhost = a\n[tls]\ncertificate = c\nkey = k\n").unwrap()
+  assert config.tls == Some(Tls { certificate: "c", key: "k" })
+}

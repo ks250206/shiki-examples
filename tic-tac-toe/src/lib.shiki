@@ -1,0 +1,4 @@
+// 三目並べの規則と、負けない打ち手。
+
+pub import board.{Board, Outcome, Player}
+pub import solver.{Prospect, best_move, prospect}

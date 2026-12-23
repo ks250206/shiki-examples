@@ -24,6 +24,13 @@
 | [static-site](static-site/) | 静的サイトの生成 | Markdown、HTML のエスケープ、ファイルの読み書き |
 | [book-loans](book-loans/) | 本の貸し出しの記録 | SQLite、トランザクション、`Db.handle` によるテスト |
 | [ball-flight](ball-flight/) | ボールの軌道と最適な角度 | 微分方程式、最適化、単位 |
+| [text-diff](text-diff/) | テキストの差分 | ジェネリクス、動的計画法、終了コード |
+| [file-digest](file-digest/) | ファイルの検査値 | `comptime`、固定幅整数、`Task.all` |
+| [stream-pipeline](stream-pipeline/) | 測定値の監視 | `Channel`、`defer`、`Console.capture` |
+| [config-check](config-check/) | 設定ファイルの検査 | 失敗をすべて集める検査、INI |
+| [bank-events](bank-events/) | 出来事で表す口座 | イベントソーシング、組の `match` |
+| [curve-fit](curve-fit/) | 曲線の当てはめ | 自動微分、関数を受け取る関数 |
+| [tic-tac-toe](tic-tac-toe/) | 負けない三目並べ | ゲーム木の探索、`Ord`、対話 |
 
 初めて読むなら、`money`、`log-lens`、`order-desk` の順がおすすめです。
 

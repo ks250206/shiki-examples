@@ -1,0 +1,4 @@
+// サーバーの設定ファイルを検査する。
+
+pub import checked.{Checked, Problem}
+pub import config.{Config, LogLevel, Port, Tls, Workers, parse_config}

@@ -1,0 +1,29 @@
+import curve_fit.{Options, fit}
+
+fn options() -> Options { Options { step: 0.05, max_updates: 5_000, tolerance: 1.0e-8 } }
+
+fn line(parameters: Array[F64], x: F64) -> F64 { parameters[0] * x + parameters[1] }
+
+@test
+fn recovers_the_line_that_made_the_points() -> Result[Unit, String] {
+  let points = (0..<6).map(fn(i) { (i.to_f64(), 2.5 * i.to_f64() - 1.0) }).collect()
+  let result = fit(line, points, [0.0, 0.0], options())?
+  assert (result.parameters[0] - 2.5).abs() < 1.0e-6
+  assert (result.parameters[1] + 1.0).abs() < 1.0e-6
+  assert result.rms < 1.0e-6
+  Ok(())
+}
+
+@test
+fn a_constant_model_finds_the_mean() -> Result[Unit, String] {
+  let model = fn(parameters: Array[F64], _x: F64) { parameters[0] }
+  let result = fit(model, [(0.0, 1.0), (1.0, 2.0), (2.0, 6.0)], [0.0], options())?
+  assert (result.parameters[0] - 3.0).abs() < 1.0e-6
+  Ok(())
+}
+
+@test
+fn needs_points_and_enough_updates() {
+  assert fit(line, [], [0.0, 0.0], options()).is_err()
+  assert fit(line, [(1.0, 9.0)], [0.0, 0.0], Options { max_updates: 1, ..options() }).is_err()
+}

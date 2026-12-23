@@ -1,0 +1,92 @@
+module config
+
+import checked.{Checked, both, problem}
+import std.ini.{IniDoc}
+import std.ini
+
+@derive(Eq)
+pub newtype Port = Int where 1 <= self && self <= 65_535
+
+@derive(Eq)
+pub newtype Workers = Int where 1 <= self && self <= 64
+
+@derive(Eq)
+pub enum LogLevel {
+  Quiet,
+  Normal,
+  Verbose,
+}
+
+/// 証明書と鍵。片方だけの設定は作れない
+@derive(Eq)
+pub struct Tls {
+  pub certificate: String,
+  pub key: String,
+}
+
+/// 検査を通ったサーバーの設定
+@derive(Eq)
+pub struct Config {
+  pub host: String,
+  pub port: Port,
+  pub workers: Workers,
+  pub log_level: LogLevel,
+  pub tls: Option[Tls],
+}
+
+/// INI 形式の設定を読む。問題があれば、見つかった分をすべて返す
+pub fn parse_config(text: String) -> Checked[Config] {
+  let doc = match ini.parse(text) {
+    Ok(doc) => doc,
+    Err(reason) => return problem("ファイル", reason),
+  }
+  let address = both(
+    required(doc, "server", "host"),
+    number(doc, "server", "port", 8080, Port.try_from),
+  )
+  let running = both(number(doc, "server", "workers", 4, Workers.try_from), log_level(doc))
+  both(both(address, running), tls(doc)).map(fn((((host, port), (workers, log_level)), tls)) {
+    Config { host, port, workers, log_level, tls }
+  })
+}
+
+fn required(doc: IniDoc, section: String, key: String) -> Checked[String] {
+  match doc.get(section, key) {
+    Some(text) if !text.is_empty() => Ok(text),
+    _ => problem(format("{section}.{key}"), "必須の項目です"),
+  }
+}
+
+fn number[T](
+  doc: IniDoc,
+  section: String,
+  key: String,
+  default: Int,
+  convert: fn(Int) -> Result[T, String],
+) -> Checked[T] {
+  let at = format("{section}.{key}")
+  let text = doc.get(section, key).unwrap_or(format("{default}"))
+  match text.to_int().map(convert) {
+    Some(Ok(value)) => Ok(value),
+    Some(Err(_)) => problem(at, format("{text} は範囲の外です")),
+    None => problem(at, format("{text} は整数ではありません")),
+  }
+}
+
+fn log_level(doc: IniDoc) -> Checked[LogLevel] {
+  match doc.get("log", "level") {
+    None | Some("normal") => Ok(Normal),
+    Some("quiet") => Ok(Quiet),
+    Some("verbose") => Ok(Verbose),
+    Some(other) => problem("log.level", format("{other} は quiet・normal・verbose のどれでもありません")),
+  }
+}
+
+fn tls(doc: IniDoc) -> Checked[Option[Tls]] {
+  match (doc.get("tls", "certificate"), doc.get("tls", "key")) {
+    (Some(certificate), Some(key)) => Ok(Some(Tls { certificate, key })),
+    (None, None) => Ok(None),
+    (Some(_), None) => problem("tls.key", "certificate を書くなら必要です"),
+    (None, Some(_)) => problem("tls.certificate", "key を書くなら必要です"),
+  }
+}

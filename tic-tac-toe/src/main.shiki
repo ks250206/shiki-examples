@@ -1,0 +1,40 @@
+// あなたは X。空いているマスの番号（1 から 9）を 1 行に 1 つ入力する。
+
+import board.{Board, Circle, Cross, Draw, Outcome, Win}
+import solver.{best_move}
+import std.cli
+
+async fn main() -> Result[Unit, String] effects { Async, Console } {
+  let mut board = Board.new()
+  while board.outcome().is_none() {
+    println(format("{board}\n"))
+    let Some(line) = await cli.read_line()? else {
+      return Ok(())
+    }
+    let Some(next) = parse_cell(line).and_then(fn(cell) { board.play(cell) }) else {
+      println("空いているマスの番号を 1 から 9 で入力してください")
+      continue
+    }
+    board = reply(next)
+  }
+  println(format("{board}\n"))
+  println(board.outcome().map_or("", announce))
+  Ok(())
+}
+
+// コンピューターの手番。すでに決着していれば、そのまま返す。
+fn reply(board: Board) -> Board {
+  best_move(board).and_then(fn(cell) { board.play(cell) }).unwrap_or(board)
+}
+
+fn parse_cell(line: String) -> Option[Int] {
+  line.trim().to_int().map(fn(number) { number - 1 })
+}
+
+fn announce(outcome: Outcome) -> String {
+  match outcome {
+    Win(Cross) => "あなたの勝ちです",
+    Win(Circle) => "コンピューターの勝ちです",
+    Draw => "引き分けです",
+  }
+}

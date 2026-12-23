@@ -1,0 +1,30 @@
+// shiki run --policy policy.json -- data/broken.ini
+
+import config.{Config, parse_config}
+import std.cli
+
+/// 設定ファイルの問題をすべて表示する
+@command(name = "config-check", version = "0.1.0")
+struct Args {
+  /// 調べる設定ファイル
+  @arg(positional)
+  file: String,
+}
+
+async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem } {
+  let args: Args = await cli.parse()?
+  match parse_config(await Fs.read_text(args.file)?) {
+    Ok(config) => println(describe(config)),
+    Err(problems) => {
+      for problem in problems { println(format("{}: {}", problem.at, problem.reason)) }
+      await cli.exit(1)
+    },
+  }
+  Ok(())
+}
+
+fn describe(config: Config) -> String {
+  let scheme = if config.tls.is_some() { "https" } else { "http" }
+  let Config { host, port, workers, .. } = config
+  format("{scheme}://{host}:{} を {} 並列で動かします", port.value(), workers.value())
+}
