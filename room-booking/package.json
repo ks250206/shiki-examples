@@ -1,0 +1,14 @@
+{
+  "name": "shiki-room-booking",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "start": "npm run build && bash scripts/start.sh",
+    "test": "bash scripts/test.sh"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1",
+    "typescript": "5.9.3"
+  }
+}

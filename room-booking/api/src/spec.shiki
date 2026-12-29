@@ -1,0 +1,8 @@
+import contract
+import keiyaku
+import std.serde
+
+fn main() -> Result[Unit, String] effects { Console } {
+  println(serde.stringify_json(keiyaku.openapi(contract.api())?))
+  Ok(())
+}
