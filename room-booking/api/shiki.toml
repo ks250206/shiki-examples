@@ -1,0 +1,11 @@
+[package]
+name = "rooms_api"
+version = "0.1.0"
+edition = "2026"
+
+[dependencies]
+kensa = { git = "https://github.com/ks250206/kensa.git", rev = "d6fa99461943ae70239eafd8a14cd29f802cc012" }
+keiyaku = { git = "https://github.com/ks250206/keiyaku.git", rev = "a6c1090c85e46be1984c928f17297c212ba9159f" }
+michi = { git = "https://github.com/ks250206/michi.git", rev = "550de7dccb3bef669fb496e26f830012141c6749" }
+sekisho = { git = "https://github.com/ks250206/sekisho.git", rev = "c3566a36cefd8eccef45b6924134890a2fe00f89" }
+shazo = { git = "https://github.com/ks250206/shazo.git", rev = "4475c39b56bd04aafcc8d0e83bdaea9d70c56561" }

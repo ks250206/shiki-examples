@@ -1,0 +1,73 @@
+import std.db
+import std.http
+import std.time
+import shazo
+import contract.{Booking, Draft, Problem, draft}
+import kensa
+
+/// エラーも SDK の Problem と同じ形で返す。
+pub fn problem(status: Int, message: String) -> http.Response {
+  let text = Json.encode(Problem { message }).unwrap_or("{}")
+  http.json(status, text).unwrap_or(http.empty(500))
+}
+
+fn fault(err: db.DbError) -> http.Response {
+  match err {
+    db.Constraint(_) => problem(409, "この会議室は同じ時間に予約されています。"),
+    _ => problem(500, "データベースを利用できません。"),
+  }
+}
+
+async fn rows(tx: DbTransaction) -> Result[Array[Booking], db.DbError] effects { Async, Database } {
+  let result: Result[Array[Booking], String] = await Db.query_in(tx, "list", 0)
+  db.check(result)
+}
+
+/// 全員で共有する会議室予定表を読み取る。
+pub async fn schedule() -> http.Response effects { Async, Database } {
+  match await shazo.transaction("rooms", rows) {
+    Err(err) => fault(err),
+    Ok(all) => match Json.encode(all) {
+      Ok(text) => http.json(200, text).unwrap_or(http.empty(500)),
+      Err(_) => problem(500, "予約を読み取れません。"),
+    },
+  }
+}
+
+/// 日付の実在と空白だけのタイトルも確認する。
+pub fn validate(raw: String) -> Result[Draft, String] {
+  let data = kensa.from_json[Draft](draft(), raw).ok().ok_or("予約名、会議室、日付、時間を確認してください。")?
+  let title = data.title.trim()
+  if title.is_empty() || time.date(data.day).is_err() {
+    return Err("予約名と日付を確認してください。")
+  }
+  Ok(Draft { title, ..data })
+}
+
+/// 所有者と現在の状態は更新と同じ SQL 文で照合する。
+pub async fn change(action: String, id: Int, owner: String, req: http.Request) -> http.Response effects { Async, Database } {
+  let result = match action {
+    "createBooking" | "editBooking" => {
+      let d = match validate(req.json_body().unwrap_or("")) {
+        Ok(value) => value,
+        Err(message) => return problem(422, message),
+      }
+      if action == "createBooking" {
+        await Db.execute("rooms", "create", (d.title, d.room, d.day, d.hour, owner))
+      } else {
+        await Db.execute("rooms", "edit", (d.title, d.room, d.day, d.hour, id, owner))
+      }
+    },
+    "removeBooking" => await Db.execute("rooms", "remove", (id, owner)),
+    "approve" | "reject" => {
+      let status = if action == "approve" { "approved" } else { "rejected" }
+      await Db.execute("rooms", "review", (status, id))
+    },
+    _ => return problem(404, "操作が見つかりません。"),
+  }
+  match db.check(result) {
+    Err(err) => fault(err),
+    Ok(0) => problem(404, "変更できる予約がありません。一覧を更新してください。"),
+    Ok(_) => http.json(200, "true").unwrap_or(http.empty(500)),
+  }
+}

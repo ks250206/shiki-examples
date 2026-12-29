@@ -1,0 +1,14 @@
+import rooms_api.reservations
+
+@test fn title_is_trimmed() {
+  let data = reservations.validate("{\"title\":\"  朝会  \",\"room\":\"Mori\",\"day\":\"2028-02-29\",\"hour\":9}")
+  assert data.unwrap().title == "朝会"
+}
+
+@test fn nonexistent_date_is_rejected() {
+  assert reservations.validate("{\"title\":\"朝会\",\"room\":\"Mori\",\"day\":\"2027-02-29\",\"hour\":10}").is_err()
+}
+
+@test fn owner_and_status_are_server_controlled() {
+  assert reservations.validate("{\"title\":\"朝会\",\"room\":\"Mori\",\"day\":\"2027-02-28\",\"hour\":9,\"status\":\"approved\"}").is_err()
+}

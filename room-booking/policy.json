@@ -1,0 +1,20 @@
+{
+  "body_limit": 524288,
+  "listen": ["127.0.0.1:4173"],
+  "random": true,
+  "files": { "root": "dist", "allow": ["read"] },
+  "databases": {
+    "rooms": {
+      "driver": "sqlite",
+      "path": "data/rooms.sqlite3",
+      "read_only": false,
+      "statements": {
+        "list": "SELECT id,title,room,day,hour,owner,status FROM bookings WHERE id > ?1 ORDER BY day,hour,room,id",
+        "create": "INSERT INTO bookings(title,room,day,hour,owner) VALUES(?1,?2,?3,?4,?5)",
+        "edit": "UPDATE bookings SET title=?1, room=?2, day=?3, hour=?4, status='pending' WHERE id=?5 AND owner=?6",
+        "remove": "DELETE FROM bookings WHERE id=?1 AND owner=?2",
+        "review": "UPDATE bookings SET status=?1 WHERE id=?2 AND status='pending'"
+      }
+    }
+  }
+}

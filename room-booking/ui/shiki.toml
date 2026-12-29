@@ -1,0 +1,8 @@
+[package]
+name = "rooms_ui"
+version = "0.1.0"
+edition = "2026"
+
+[dependencies]
+miyabi = { git = "https://github.com/ks250206/miyabi.git", rev = "e4a5e8690e47b9c45ea59f9dd8476fc00e0391bb" }
+iroha = { git = "https://github.com/ks250206/iroha.git", rev = "dfdccd4c0dfd6494c3d2c65bb1873a5eea2091b2" }

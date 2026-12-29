@@ -1,0 +1,19 @@
+import keiko
+import keiko.{role, label, text, scenario}
+
+/// 実際の SQLite を使うサーバーに接続し、画面の再読込後も予約が残ることを確認する。
+pub fn suite() -> keiko.Suite {
+  let create = scenario("予約の申請と再読込")
+    .visit("/")
+    .click(role("button", "新規予約"))
+    .click(role("button", "青木 花 ｜ 一般利用者"))
+    .fill(label("予約名"), "読書会")
+    .click(role("button", "予約を申請"))
+    .visible(text("予約を申請しました"))
+    .visit("/")
+    .visible(text("読書会"))
+    .click(role("button", "自分の予約"))
+    .fill(label("予約を検索"), "読書")
+    .visible(text("読書会"))
+  keiko.suite("dist", [create]).unwrap()
+}

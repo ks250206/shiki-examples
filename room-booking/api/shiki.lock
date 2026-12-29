@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "abiVersion": 4,
+  "packages": [
+    {
+      "name": "rooms_api",
+      "version": "0.1.0",
+      "source": "root",
+      "sha256": "7cb0760c5bb0cf0af5fb08240a90ce6bc7823a43a6b6653b968ae8a00e6e3a2e",
+      "license": null,
+      "effects": [],
+      "dependencies": {
+        "keiyaku": 1,
+        "kensa": 2,
+        "michi": 3,
+        "sekisho": 4,
+        "shazo": 5
+      }
+    },
+    {
+      "name": "keiyaku",
+      "version": "0.1.0",
+      "source": "git",
+      "sha256": "a207f7a5fdbb102bdb1ae56030e8705225304a121d8c30431fcc8674e20a7262",
+      "git": "https://github.com/ks250206/keiyaku.git",
+      "rev": "a6c1090c85e46be1984c928f17297c212ba9159f",
+      "license": null,
+      "effects": [],
+      "dependencies": {
+        "kensa": 2
+      }
+    },
+    {
+      "name": "kensa",
+      "version": "0.1.0",
+      "source": "git",
+      "sha256": "5a387b3df564a121645f4576295dc3aae3080cbc07166b32f733a6c4c29fc508",
+      "git": "https://github.com/ks250206/kensa.git",
+      "rev": "d6fa99461943ae70239eafd8a14cd29f802cc012",
+      "license": null,
+      "effects": [],
+      "dependencies": {}
+    },
+    {
+      "name": "michi",
+      "version": "0.1.0",
+      "source": "git",
+      "sha256": "a68b0c5cb5a925e50774963b9de2f7024848715f556590f66d424dd107257753",
+      "git": "https://github.com/ks250206/michi.git",
+      "rev": "550de7dccb3bef669fb496e26f830012141c6749",
+      "license": "MIT",
+      "effects": [
+        "Async",
+        "Clock",
+        "Console",
+        "FileSystem",
+        "Network",
+        "Process"
+      ],
+      "dependencies": {}
+    },
+    {
+      "name": "sekisho",
+      "version": "0.1.0",
+      "source": "git",
+      "sha256": "e940a22b08b0fdc90e0234b6c836fe98c711aacbbf0e824f3835af59ee4ebcd9",
+      "git": "https://github.com/ks250206/sekisho.git",
+      "rev": "c3566a36cefd8eccef45b6924134890a2fe00f89",
+      "license": null,
+      "effects": [
+        "Async",
+        "Clock",
+        "Network",
+        "Random"
+      ],
+      "dependencies": {
+        "michi": 3
+      }
+    },
+    {
+      "name": "shazo",
+      "version": "0.1.0",
+      "source": "git",
+      "sha256": "2b1a64f2befdf5ca8d139387f33fc51a72a3e724fb23240725cf2e761e433d68",
+      "git": "https://github.com/ks250206/shazo.git",
+      "rev": "4475c39b56bd04aafcc8d0e83bdaea9d70c56561",
+      "license": null,
+      "effects": [
+        "Async",
+        "Database"
+      ],
+      "dependencies": {}
+    }
+  ]
+}

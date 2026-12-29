@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "abiVersion": 4,
+  "packages": [
+    {
+      "name": "rooms_ui",
+      "version": "0.1.0",
+      "source": "root",
+      "sha256": "e00e9ed27d87b7b97e2529655668efbb56c9e8f2add7c629caa65490beae1480",
+      "license": null,
+      "effects": [],
+      "dependencies": {
+        "iroha": 1,
+        "miyabi": 2
+      }
+    },
+    {
+      "name": "iroha",
+      "version": "0.1.0",
+      "source": "git",
+      "sha256": "9934cc2f10d953b15f74e5de7c31d2f375abaa8b08b306f888dedc8cfb72f787",
+      "git": "https://github.com/ks250206/iroha.git",
+      "rev": "dfdccd4c0dfd6494c3d2c65bb1873a5eea2091b2",
+      "license": null,
+      "effects": [],
+      "dependencies": {
+        "miyabi": 2
+      }
+    },
+    {
+      "name": "miyabi",
+      "version": "0.1.0",
+      "source": "git",
+      "sha256": "635f20b923e71fe9b73f23aa1811cf42c57e80ae890135b6015ca74c13c043cb",
+      "git": "https://github.com/ks250206/miyabi.git",
+      "rev": "e4a5e8690e47b9c45ea59f9dd8476fc00e0391bb",
+      "license": null,
+      "effects": [],
+      "dependencies": {}
+    }
+  ]
+}

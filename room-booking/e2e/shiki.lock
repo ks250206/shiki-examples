@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "abiVersion": 4,
+  "packages": [
+    {
+      "name": "rooms_e2e",
+      "version": "0.1.0",
+      "source": "root",
+      "sha256": "07f08de2594da9971c6a0fca6b386b9280a4199fc0ee792634b113eb14479bed",
+      "license": null,
+      "effects": [],
+      "dependencies": {
+        "keiko": 1
+      }
+    },
+    {
+      "name": "keiko",
+      "version": "0.1.0",
+      "source": "git",
+      "sha256": "ec8b4e36a49d100c140c1ebee8a39612feb7c1da7831345084e650d0cc8c17ed",
+      "git": "https://github.com/ks250206/keiko.git",
+      "rev": "74c3575853ae1f24fb5931f1ce7dbd5886691d89",
+      "license": null,
+      "effects": [],
+      "dependencies": {}
+    }
+  ]
+}
