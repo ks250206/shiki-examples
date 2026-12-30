@@ -12,6 +12,17 @@ CREATE TABLE IF NOT EXISTS bookings (
 CREATE UNIQUE INDEX IF NOT EXISTS active_slot ON bookings(day, hour, room)
 WHERE status <> 'rejected';
 
+-- Same definition as sekisho.session_schema(). Cookies are stored as digests.
+CREATE TABLE IF NOT EXISTS sekisho_sessions(
+  digest TEXT NOT NULL PRIMARY KEY,
+  issuer TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  permissions TEXT NOT NULL,
+  expires_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sekisho_sessions_expiry ON sekisho_sessions(expires_at);
+CREATE INDEX IF NOT EXISTS sekisho_sessions_user ON sekisho_sessions(issuer, subject);
+
 -- Only seed a new database. Deleting all bookings must stay effective after a restart.
 WITH sample(title,room,offset,hour,owner,status) AS (VALUES
   ('プロダクト定例','Sora',0,9,'member','approved'),

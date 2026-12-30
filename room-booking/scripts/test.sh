@@ -23,9 +23,7 @@ policy.files.root = resolve("dist");
 policy.databases.rooms.path = resolve(dir, "test.sqlite3");
 writeFileSync(resolve(dir, "policy.json"),JSON.stringify(policy));
 JS
-run_suite() {
-  rm -f "$tmp/test.sqlite3" "$tmp/test.sqlite3-wal" "$tmp/test.sqlite3-shm"
-  sqlite3 -bail "$tmp/test.sqlite3" <schema.sql
+start_server() {
   shiki run api --locked --policy "$tmp/policy.json" -- 127.0.0.1:4173 "$@" > "$tmp/server.log" 2>&1 &
   server=$!
   for i in {1..180}; do
@@ -34,12 +32,34 @@ run_suite() {
     sleep 1
   done
   grep -q "Hare Rooms" "$tmp/server.log" || { cat "$tmp/server.log"; exit 1; }
-  node .cache/driver/cli.mjs e2e/src/lib.shiki --base-url http://localhost:4173
-  test "$(sqlite3 "$tmp/test.sqlite3" "select count(*) from bookings where title='読書会'")" = 0
-  node scripts/integration.mjs
+}
+stop_server() {
   kill "$server"
   wait "$server" || true
   unset server
 }
+run_suite() {
+  rm -f "$tmp/test.sqlite3" "$tmp/test.sqlite3-wal" "$tmp/test.sqlite3-shm"
+  sqlite3 -bail "$tmp/test.sqlite3" <schema.sql
+  start_server "$@"
+  node .cache/driver/cli.mjs e2e/src/lib.shiki --base-url http://localhost:4173
+  test "$(sqlite3 "$tmp/test.sqlite3" "select count(*) from bookings where title='読書会'")" = 0
+  node scripts/integration.mjs
+}
 run_suite --legacy
+stop_server
 run_suite
+
+# A session must outlive the process that issued it.
+base=http://localhost:4173
+cookie=$(curl -fsS -D - -o /dev/null -X POST -H "Origin: $base" "$base/api/login/member" |
+  sed -n 's/^[Ss]et-[Cc]ookie: \(__Host-sekisho=[0-9a-f]*\);.*/\1/p')
+stop_server
+# Applying the schema again, as start.sh does, must keep the session.
+sqlite3 -bail "$tmp/test.sqlite3" <schema.sql
+start_server
+test "$(curl -fsS -H "Cookie: $cookie" "$base/api/me")" = member
+curl -fsS -X POST -H "Origin: $base" -H "Cookie: $cookie" "$base/api/logout"
+test "$(curl -sS -o /dev/null -w '%{http_code}' -H "Cookie: $cookie" "$base/api/me")" = 401
+stop_server
+echo "再起動後のログイン維持・ログアウト OK"

@@ -13,7 +13,12 @@
         "create": "INSERT INTO bookings(title,room,day,hour,owner) VALUES(?1,?2,?3,?4,?5)",
         "edit": "UPDATE bookings SET title=?1, room=?2, day=?3, hour=?4, status='pending' WHERE id=?5 AND owner=?6",
         "remove": "DELETE FROM bookings WHERE id=?1 AND owner=?2",
-        "review": "UPDATE bookings SET status=?1 WHERE id=?2 AND status='pending'"
+        "review": "UPDATE bookings SET status=?1 WHERE id=?2 AND status='pending'",
+        "sekisho_put": "INSERT INTO sekisho_sessions(digest, issuer, subject, permissions, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        "sekisho_find": "SELECT issuer, subject, permissions FROM sekisho_sessions WHERE digest = ?1 AND expires_at > ?2",
+        "sekisho_revoke": "DELETE FROM sekisho_sessions WHERE digest = ?1",
+        "sekisho_revoke_user": "DELETE FROM sekisho_sessions WHERE issuer = ?1 AND subject = ?2",
+        "sekisho_purge": "DELETE FROM sekisho_sessions WHERE expires_at <= ?1"
       }
     }
   }
