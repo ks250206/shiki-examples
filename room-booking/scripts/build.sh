@@ -20,8 +20,7 @@ extract() {
 extract ui miyabi dist host/dom.mjs host/state.mjs
 extract ui iroha dist host/iroha.mjs styles/iroha.css
 extract api keiyaku .cache/sdk scripts/generate.mjs scripts/sdk.mjs
-extract e2e keiko .cache/driver driver/cli.mjs driver/chromium.mjs
-cp scripts/fixture.mjs .cache/driver/
+extract e2e keiko .cache/driver driver/cli.mjs driver/chromium.mjs driver/fixture.mjs
 node .cache/sdk/generate.mjs api/src/spec.shiki .cache/generated
 cp .cache/generated/openapi.json dist/
 node_modules/.bin/tsc --target es2022 --module esnext --strict --outDir dist .cache/generated/client.ts

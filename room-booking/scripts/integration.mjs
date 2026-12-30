@@ -35,6 +35,10 @@ try {
   const member = await open(390);
   const admin = await open(1280);
   const draft = { title: "校正会議", day: "2032-04-07", room: "Mori", hour: 10 };
+  const missing = await member.request.get(base + "/api/not-found");
+  assert.equal(missing.status(), 404);
+  assert.deepEqual(await missing.json(), { message: "操作が見つかりません。" });
+  assert.equal(await request(member, "", {}), 401);
   assert.equal(await request(member, "", draft), 401);
   await login(member, "member");
   await login(admin, "admin");

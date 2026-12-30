@@ -46,7 +46,7 @@ npm start
 | [schema.sql](schema.sql)・[policy.json](policy.json) | 有効な予約だけを対象とする一意インデックスと、実行を許す名前付き SQL |
 | [ui/src/lib.shiki](ui/src/lib.shiki) | miyabi でキー付きの行を描画し、iroha でフォームとダイアログを構成 |
 | [web/app.mjs](web/app.mjs) | 生成した TypeScript クライアントを使って通信し、表示状態・検索・6 件ごとのページ分割を管理 |
-| [e2e/src/lib.shiki](e2e/src/lib.shiki) | keiko で予約申請と再読み込みを検証 |
+| [e2e/src/lib.shiki](e2e/src/lib.shiki) | keiko で予約申請・再読み込み・承認・削除を検証 |
 
 予約 API の仕様書は起動後に [openapi.json](http://localhost:4173/openapi.json) から読めます。セッション用の `/api/me`、`/api/login/{role}`、`/api/logout` はデモ専用です。
 
@@ -64,4 +64,4 @@ npm test
 
 インストール済みの Chromium を使う場合は `CHROMIUM_PATH=/usr/bin/chromium npm test` でも実行できます。
 
-Shiki の整形・型検査・lint・単体テスト後、一時 DB を使って実際に HTTP サーバーを起動します。Keiko の静的ファイル配信部分は [起動済みサーバー用のアダプター](scripts/fixture.mjs) に差し替えています。[追加の統合テスト](scripts/integration.mjs) では 2 つのブラウザーコンテキストで競合、編集、権限、承認・却下、削除、ログアウトを確認します。
+Shiki の整形・型検査・lint・単体テスト後、一時 DB を使って実際に HTTP サーバーを起動します。標準の Keiko ドライバーに `--base-url http://localhost:4173` を渡します。旧来の `table.select`（比較用の `--legacy`）と既定の `michi.dispatch` に対して、DB を初期化し直して同じテストを実行します。[追加の統合テスト](scripts/integration.mjs) では 2 つのブラウザーコンテキストで競合、編集、権限、承認・却下、削除、ログアウトを確認します。
