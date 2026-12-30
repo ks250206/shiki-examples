@@ -6,8 +6,8 @@ edition = "2026"
 [dependencies]
 kensa = { git = "https://github.com/ks250206/kensa.git", rev = "2b01c38ccba37c76d56241f3348d01b8eff2c96a" }
 keiyaku = { git = "https://github.com/ks250206/keiyaku.git", rev = "50769b6ba075341ac9113925e15c9a6de2e196e3" }
-michi = { git = "https://github.com/ks250206/michi.git", rev = "eff4eb4b37a711756fae228e8b8676a62bdd28a6" }
-sekisho = { git = "https://github.com/ks250206/sekisho.git", rev = "60616442b481e1de6ebf2b973589046d20ee1b68" }
+michi = { git = "https://github.com/ks250206/michi.git", rev = "2603e85f831966fb02feae05d4752df64ad09255" }
+sekisho = { git = "https://github.com/ks250206/sekisho.git", rev = "c1d305e2888dff8c22ac76956bdc01d0f92e5679" }
 shazo = { git = "https://github.com/ks250206/shazo.git", rev = "cf1b228b30c114cda4504551a7543cdf33f97abf" }
-observe = { git = "https://github.com/ks250206/shiki-ext.git", rev = "a050ffba300b80dd98a1b82948c45833c69b1a3d", subdir = "observe" }
-observe_michi = { git = "https://github.com/ks250206/shiki-ext.git", rev = "a050ffba300b80dd98a1b82948c45833c69b1a3d", subdir = "observe_michi" }
+observe = { git = "https://github.com/ks250206/shiki-ext.git", rev = "139d903879975ee970a5f82ebf2e3b7859e6b712", subdir = "observe" }
+observe_michi = { git = "https://github.com/ks250206/shiki-ext.git", rev = "139d903879975ee970a5f82ebf2e3b7859e6b712", subdir = "observe_michi" }
