@@ -6,7 +6,7 @@
       "name": "rooms_e2e",
       "version": "0.1.0",
       "source": "root",
-      "sha256": "5aa21d45504d15f074e3145500b8622871e13e208eb181330feb13124d96c2f4",
+      "sha256": "d373e98304dafcdd62711e77dc82faf38a96d0be7c3af529739ebdb215960353",
       "license": null,
       "effects": [],
       "dependencies": {
@@ -17,10 +17,10 @@
       "name": "keiko",
       "version": "0.1.0",
       "source": "git",
-      "sha256": "ef3eaaebd872d55f204821eeec8737b8aed0c5b136520a46d033e911be97a22e",
+      "sha256": "5e20bd91ca1184247430a8b77e0e7e4d49600f4917f4d80ac91cb86d27422645",
       "git": "https://github.com/ks250206/keiko.git",
-      "rev": "e069d4d153b6c22e6ff7d5f342d9371862e469a5",
-      "license": null,
+      "rev": "8cbdcff2ad9f70e35b05bb6172aa44c53d34fc24",
+      "license": "MIT",
       "effects": [],
       "dependencies": {}
     }
