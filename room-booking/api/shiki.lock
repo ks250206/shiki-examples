@@ -6,7 +6,7 @@
       "name": "rooms_api",
       "version": "0.1.0",
       "source": "root",
-      "sha256": "5f7bcb3c4046f98eb4a2f81e7ac6f31d51b22770ddd0723ffb2a179f5f5bee4f",
+      "sha256": "8082e2a5bf5c7d9fbb7fee2d46950e3ff74e889ff13ce39af446d02119fe7569",
       "license": null,
       "effects": [],
       "dependencies": {
@@ -63,13 +63,14 @@
       "name": "sekisho",
       "version": "0.1.0",
       "source": "git",
-      "sha256": "a68cde90b1ae8dac48c90ea5c17730dac3255f5ff9d348cb82e4be10bf2ebccc",
+      "sha256": "bf6bc352aa6cd9cbf7c3c7c4592ab37e56f08bc35d3380b8c51d95e7f9b2716d",
       "git": "https://github.com/ks250206/sekisho.git",
-      "rev": "dd86aeb8bea4957fc34693d599d72f63842f99d8",
+      "rev": "ffbac5fd1a5c2bd629e8ca6c24fbc281927c6c3f",
       "license": "MIT",
       "effects": [
         "Async",
         "Clock",
+        "Database",
         "Network",
         "Random"
       ],
@@ -81,9 +82,9 @@
       "name": "shazo",
       "version": "0.1.0",
       "source": "git",
-      "sha256": "a9378ca75a7b9764a4b252cb66081d590040976e0deee8335641f931eebf9208",
+      "sha256": "0c1fa8355753c5e0a167080ac8ee0868b76d60892c9b8e2459c45bab48372cf6",
       "git": "https://github.com/ks250206/shazo.git",
-      "rev": "5aa7a9ff7195b63c4ddc37768b5e65dd844f5dbd",
+      "rev": "cf1b228b30c114cda4504551a7543cdf33f97abf",
       "license": "MIT",
       "effects": [
         "Async",

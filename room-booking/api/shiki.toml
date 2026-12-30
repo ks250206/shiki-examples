@@ -7,5 +7,5 @@ edition = "2026"
 kensa = { git = "https://github.com/ks250206/kensa.git", rev = "2b01c38ccba37c76d56241f3348d01b8eff2c96a" }
 keiyaku = { git = "https://github.com/ks250206/keiyaku.git", rev = "50769b6ba075341ac9113925e15c9a6de2e196e3" }
 michi = { git = "https://github.com/ks250206/michi.git", rev = "e486c5ff436d980bb92e48219dee25860d781175" }
-sekisho = { git = "https://github.com/ks250206/sekisho.git", rev = "dd86aeb8bea4957fc34693d599d72f63842f99d8" }
-shazo = { git = "https://github.com/ks250206/shazo.git", rev = "5aa7a9ff7195b63c4ddc37768b5e65dd844f5dbd" }
+sekisho = { git = "https://github.com/ks250206/sekisho.git", rev = "ffbac5fd1a5c2bd629e8ca6c24fbc281927c6c3f" }
+shazo = { git = "https://github.com/ks250206/shazo.git", rev = "cf1b228b30c114cda4504551a7543cdf33f97abf" }

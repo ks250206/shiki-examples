@@ -34,16 +34,16 @@ npm start
 3. 右上のアカウントからログアウトします。管理者の「佐藤 直人」でログインし、予約の詳細から承認または却下します。却下するとその枠は再び利用できます。
 4. 申請者に戻ると「自分の予約」から編集・削除できます。編集した予約は再び承認待ちになります。
 
-**ローカル学習用のデモです。** 一覧はゲストにも公開し、2 人の利用者をパスワードなしで選択できます。個人情報は登録せず、インターネットには公開しないでください。セッションはプロセス内で 1 時間保持します。再起動するとログイン状態が消えます。
+**ローカル学習用のデモです。** 一覧はゲストにも公開し、2 人の利用者をパスワードなしで選択できます。個人情報は登録せず、インターネットには公開しないでください。セッションは SQLite に 1 時間保存するので、サーバーを再起動してもログイン状態が残ります。保存するのは Cookie のダイジェストだけです。
 
 ## 読みどころ
 
 | 場所 | 役割 |
 | --- | --- |
 | [api/src/contract.shiki](api/src/contract.shiki) | kensa で入力規則を定義。keiyaku の操作定義から michi のルート、OpenAPI 3.1、型付き SDK を生成 |
-| [api/src/main.shiki](api/src/main.shiki) | HTTP の受信と静的ファイルの配信。michi の CSRF 検査と sekisho のセッション・権限判定を適用 |
+| [api/src/main.shiki](api/src/main.shiki) | HTTP の受信と静的ファイルの配信。michi の CSRF 検査と、SQLite に保存する sekisho のセッション・権限判定を適用 |
 | [api/src/reservations.shiki](api/src/reservations.shiki) | shazo のトランザクションで一覧を取得。更新は所有者や状態を SQL の条件に含めて 1 文で実行 |
-| [schema.sql](schema.sql)・[policy.json](policy.json) | 有効な予約だけを対象とする一意インデックスと、実行を許す名前付き SQL |
+| [schema.sql](schema.sql)・[policy.json](policy.json) | 予約とセッションのテーブル、有効な予約だけを対象とする一意インデックスと、実行を許す名前付き SQL |
 | [ui/src/lib.shiki](ui/src/lib.shiki) | miyabi でキー付きの行を描画し、iroha でフォームとダイアログを構成 |
 | [web/app.mjs](web/app.mjs) | 生成した TypeScript クライアントを使って通信し、表示状態・検索・6 件ごとのページ分割を管理 |
 | [e2e/src/lib.shiki](e2e/src/lib.shiki) | keiko で予約申請・再読み込み・承認・削除を検証 |
@@ -64,4 +64,4 @@ npm test
 
 インストール済みの Chromium を使う場合は `CHROMIUM_PATH=/usr/bin/chromium npm test` でも実行できます。
 
-Shiki の整形・型検査・lint・単体テスト後、一時 DB を使って実際に HTTP サーバーを起動します。標準の Keiko ドライバーに `--base-url http://localhost:4173` を渡します。旧来の `table.select`（比較用の `--legacy`）と既定の `michi.dispatch` に対して、DB を初期化し直して同じテストを実行します。[追加の統合テスト](scripts/integration.mjs) では 2 つのブラウザーコンテキストで競合、編集、権限、承認・却下、削除、ログアウトを確認します。
+Shiki の整形・型検査・lint・単体テスト後、一時 DB を使って実際に HTTP サーバーを起動します。標準の Keiko ドライバーに `--base-url http://localhost:4173` を渡します。旧来の `table.select`（比較用の `--legacy`）と既定の `michi.dispatch` に対して、DB を初期化し直して同じテストを実行します。[追加の統合テスト](scripts/integration.mjs) では 2 つのブラウザーコンテキストで競合、編集、権限、承認・却下、削除、ログアウトを確認します。最後にサーバーを再起動し、ログイン状態が残ることを確認します。
