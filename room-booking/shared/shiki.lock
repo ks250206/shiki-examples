@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "abiVersion": 4,
+  "packages": [
+    {
+      "name": "shared",
+      "version": "0.1.0",
+      "source": "root",
+      "sha256": "7fe37ca2131f6431de37ea65e5bdd0ca9069f6f0cc2f4a797275168293ed61c4",
+      "license": null,
+      "effects": [],
+      "dependencies": {}
+    }
+  ]
+}

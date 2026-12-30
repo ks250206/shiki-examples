@@ -130,7 +130,7 @@ async fn asset(path: String) -> http.Response effects { Async, FileSystem } {
     "/" => ("index.html", "text/html"),
     "/style.css" | "/iroha.css" => (path.replace("/", ""), "text/css"),
     "/hills.svg" => ("hills.svg", "image/svg+xml"),
-    "/app.mjs" | "/view.mjs" | "/client.js" | "/state.mjs" | "/dom.mjs" | "/iroha.mjs" => (path.replace("/", ""), "text/javascript"),
+    "/main.mjs" | "/ui.mjs" | "/client.js" | "/app.mjs" | "/state.mjs" | "/dom.mjs" | "/iroha.mjs" => (path.replace("/", ""), "text/javascript"),
     "/openapi.json" => ("openapi.json", "application/json"),
     _ => return http.empty(404),
   }

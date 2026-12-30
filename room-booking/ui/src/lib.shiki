@@ -1,262 +1,242 @@
-import miyabi.{Node, el, text, keyed}
-import iroha
+import miyabi.{Node}
+import miyabi.command.{Command, call, cancel, delay, get, post, request, request_json}
+import model.{After, Data, Model, Place, blank, matches, page_size, pages}
+import screen
+import shared.{Booking, Draft, NoticeId, Notices, Problem, Room}
 
-pub struct Row {
-  pub id: String,
-  pub title: String,
-  pub room: String,
-  pub date: String,
-  pub time: String,
-  pub owner: String,
-  pub status: String,
+/// `today` は日本時間の日付。
+pub fn initial(today: String) -> (Model, Array[Command]) {
+  let (m, commands) = refresh(Model { today, draft: blank(today), .. }, After.Nothing)
+  (m, commands.push(tick()))
 }
 
-pub struct Place {
-  pub name: String,
-  pub photo: String,
-  pub editable: Bool,
-}
+/// 画面の状態を DOM の記述に変換する。
+pub fn view(m: Model) -> Node { screen.view(m) }
 
-pub struct Notice {
-  pub id: Int,
-  pub title: String,
-  pub body: String,
-  pub date: String,
-  pub unread: Bool,
-}
-
-pub struct Model {
-  pub user: String,
-  pub unread: Int,
-  pub notices: Array[Notice],
-  pub today: String,
-  pub summary: String,
-  pub query: String,
-  pub filter: String,
-  pub room_filter: String,
-  pub mine: Bool,
-  pub rows: Array[Row],
-  pub rooms: Array[Place],
-  pub page: Int,
-  pub total: Int,
-  pub modal: String,
-  pub title: String,
-  pub room: String,
-  pub day: String,
-  pub hour: String,
-  pub owner: String,
-  pub status: String,
-  pub busy: Bool,
-  pub message: String,
-  pub error: String,
-}
-
-fn box(style: String, children: Array[Node]) -> Node {
-  el("div", children).attr("class", style)
-}
-
-fn span(style: String, label: String) -> Node {
-  el("span", [text(label)]).attr("class", style)
-}
-
-fn button(style: String, label: String, action: String) -> Node {
-  el("button", [text(label)]).attr("class", style).attr("type", "button").on("click", action)
-}
-
-fn person(role: String) -> String {
-  if role == "member" { "青木 花" } else { "佐藤 直人" }
-}
-
-fn state_label(status: String) -> String {
-  match status { "approved" => "承認済み", "pending" => "承認待ち", "rejected" => "却下", _ => "" }
-}
-
-fn badge(status: String) -> Node { span("badge " + status, state_label(status)) }
-
-fn bell(unread: Int) -> Node {
-  let label = if unread == 0 { "お知らせ" } else { "お知らせ（未読 " + unread.to_string() + " 件）" }
-  let count = if unread == 0 { [] } else { [span("count", if unread > 99 { "99+" } else { unread.to_string() })] }
-  el("button", [span("bell-icon", "")].concat(count))
-    .attr("class", "bell").attr("type", "button").attr("aria-label", label).on("click", "notices")
-}
-
-fn navigation(m: Model) -> Node {
-  let logo = box("logo", [span("mark", ""), text("Hare Rooms")])
-  let account = if m.user.is_empty() {
-    [button("login", "ログイン", "login")]
-  } else {
-    [bell(m.unread), el("button", [
-      span("avatar " + m.user, if m.user == "member" { "青" } else { "佐" }),
-      span("name", person(m.user)), span("chevron", ""),
-    ]).attr("class", "account").attr("aria-label", "アカウント").on("click", "login")]
+pub fn update(m: Model, action: String, value: String, key: String) -> (Model, Array[Command]) {
+  match action {
+    "user" => load_notices(Model { incoming: Data { user: value, ..m.incoming }, ..m }),
+    "guest" => arrive(m, "user"),
+    "bookings" => match Json.decode[Array[Booking]](value) {
+      Ok(bookings) => arrive(Model { incoming: Data { bookings, ..m.incoming }, ..m }, action),
+      Err(_) => fail(m, unreadable()),
+    },
+    "rooms" => match Json.decode[Array[Room]](value) {
+      Ok(rooms) => arrive(Model { incoming: Data { places: place(m, rooms), ..m.incoming }, ..m }, action),
+      Err(_) => fail(m, unreadable()),
+    },
+    "notices.loaded" => match Json.decode[Notices](value) {
+      Ok(found) => arrive(Model { incoming: Data { notices: found.items, unread: found.unread, ..m.incoming }, ..m }, "notices"),
+      Err(_) => fail(m, unreadable()),
+    },
+    "notices.read" => (Model { data: Data { unread: 0, ..m.data }, busy: false, ..m }, []),
+    "saved" => refresh(clear(Model { modal: "", ..m }), After.Saved),
+    "removed" => refresh(Model { modal: "", ..m }, After.Announce("予約を削除しました")),
+    "approved" => refresh(Model { modal: "", ..m }, After.Announce("予約を承認しました")),
+    "rejected" => refresh(Model { modal: "", ..m }, After.Announce("予約を却下しました")),
+    "uploaded" => refresh(m, After.Announce(key + " の写真を変更しました")),
+    "signed_in" => refresh(m, After.SignedIn(key)),
+    "signed_out" => refresh(m, After.SignedOut),
+    "expired" => fail(Model { data: Data { user: "", ..m.data }, modal: "account", mine: false, ..m }, problem(value)),
+    "failed" => fail(m, problem(value)),
+    "upload.failed" => fail(m, value),
+    "hush" => (Model { message: "", ..m }, []),
+    "tick" => (Model { ticks: m.ticks + 1, ..m }, [tick(), call("visible", "").done("poll")]),
+    "poll" => if value == "true" && idle(m) {
+      (m, [get("/api/notices").done("polled").failed("poll.failed").latest("poll")])
+    } else {
+      (m, [])
+    },
+    "polled" => match Json.decode[Notices](value) {
+      Ok(found) => if idle(m) {
+        (Model { data: Data { notices: found.items, unread: found.unread, ..m.data }, ..m }, [])
+      } else {
+        (m, [])
+      },
+      Err(_) => (m, []),
+    },
+    _ => if m.busy { (m, []) } else { operate(m, action, value, key) },
   }
-  let tabs = box("tabs", [
-    button(if m.mine { "" } else { "active" }, "予約一覧", "all"),
-    button(if m.mine { "active" } else { "" }, "自分の予約", "mine"),
-  ])
-  el("header", [box("wrap nav", [logo, tabs, box("session", account)])])
 }
 
-fn hero(m: Model) -> Node {
-  let title = if m.mine { "自分の予約" } else { "会議室予約" }
-  box("hero", [
-    box("date", [span("calendar", ""), text(m.today)]),
-    el("h1", [text(title)]),
-    button("primary create", "新規予約", "new"),
-  ])
-}
-
-fn select(label: String, action: String, value: String, options: Array[(String, String)]) -> Node {
-  let mut items: Array[Node] = []
-  for (v, name) in options { items = items.push(el("option", [text(name)]).attr("value", v)) }
-  el("select", items).attr("aria-label", label).attr("value", value).on("change", action)
-}
-
-fn rooms() -> Array[(String, String)] {
-  [("Sora", "Sora"), ("Mori", "Mori"), ("Umi", "Umi")]
-}
-
-fn place(p: Place) -> Node {
-  let picture = if p.photo.is_empty() {
-    span("photo room " + p.name, "")
-  } else {
-    el("img", []).attr("class", "photo").attr("src", p.photo).attr("alt", p.name + "の写真")
+/// 利用者の操作。通信中は受け付けない。
+fn operate(m: Model, action: String, value: String, key: String) -> (Model, Array[Command]) {
+  let item = "/api/bookings/" + m.id.to_string()
+  match action {
+    "all" => (clear(m), []),
+    "mine" | "new" => if m.data.user.is_empty() {
+      (show(Model { resume: action, ..m }, "account"), [])
+    } else {
+      (continue_with(m, action), [])
+    },
+    "login" => (show(Model { resume: "", ..m }, "account"), []),
+    "open" => (open(m, key), []),
+    "edit" | "confirm" => (show(m, action), []),
+    "close" => (show(m, ""), []),
+    "search" => (Model { query: value, page: 1, ..m }, []),
+    "filter" => (Model { filter: value, page: 1, ..m }, []),
+    "room_filter" => (Model { room_filter: value, page: 1, ..m }, []),
+    "title" => (Model { draft: Draft { title: value, ..m.draft }, error: "", ..m }, []),
+    "room" => (Model { draft: Draft { room: value, ..m.draft }, error: "", ..m }, []),
+    "day" => (Model { draft: Draft { day: value, ..m.draft }, error: "", ..m }, []),
+    "hour" => (Model { draft: Draft { hour: value.to_int().unwrap_or(m.draft.hour), ..m.draft }, error: "", ..m }, []),
+    "prev" => (turn(m, -1), []),
+    "next" => (turn(m, 1), []),
+    "notices" => {
+      let shown = show(m, "notices")
+      if m.data.unread == 0 || m.data.notices.is_empty() {
+        return (shown, [])
+      }
+      ask(shown, post("/api/notices/read", NoticeId { id: m.data.notices[0].id }).done("notices.read"))
+    },
+    "photo" => if value.is_empty() {
+      (m, [])
+    } else {
+      send(m, call("upload", "").keyed(key).done("uploaded").failed("upload.failed"))
+    },
+    "member" | "admin" => ask(m, request("POST", "/api/login/" + action).keyed(action).done("signed_in")),
+    "logout" => ask(m, request("POST", "/api/logout").done("signed_out")),
+    "save" => if m.draft.title.trim().is_empty() {
+      (Model { error: "予約名を入力してください。", ..m }, [])
+    } else if m.modal == "new" {
+      ask(m, post("/api/bookings", m.draft).done("saved"))
+    } else {
+      ask(m, request_json("PUT", item, m.draft).done("saved"))
+    },
+    "remove" => ask(m, request("DELETE", item).done("removed")),
+    "approve" => ask(m, request("POST", item + "/approve").done("approved")),
+    "reject" => ask(m, request("POST", item + "/reject").done("rejected")),
+    _ => (m, []),
   }
-  let mut items = [picture, span("place-name", p.name)]
-  if p.editable {
-    let file = el("input", []).attr("type", "file").attr("accept", "image/jpeg,image/png,image/webp")
-      .attr("aria-label", p.name + "の写真を変更").on("change", "photo")
-    items = items.push(el("label", [text("写真を変更"), file]).attr("class", "plain upload"))
-  }
-  box("place", items)
 }
 
-/// 写真の保存先がなく、写真も登録できないときは表示しない。
-fn places(m: Model) -> Array[Node] {
-  if !m.rooms.iter().any(fn(p: Place) { p.editable || !p.photo.is_empty() }) {
-    return []
-  }
-  [box("places", keyed(m.rooms, fn(p: Place) { p.name }, place))]
+/// 応答を待つ間は、ほかの操作とお知らせの確認を止める。
+fn send(m: Model, command: Command) -> (Model, Array[Command]) {
+  (Model { busy: true, error: "", ..m }, [cancel("poll"), command])
 }
 
-fn controls(m: Model) -> Node {
-  let search = el("input", []).attr("type", "search").attr("value", m.query)
-    .attr("aria-label", "予約を検索").attr("placeholder", "予約名で検索").on("input", "search")
-  let states = [("", "すべての状態"), ("pending", "承認待ち"), ("approved", "承認済み"), ("rejected", "却下")]
-  box("controls", [
-    box("search", [span("magnifier", ""), search]),
-    select("会議室で絞り込み", "room_filter", m.room_filter, [("", "すべての会議室")].concat(rooms())),
-    select("状態で絞り込み", "filter", m.filter, states),
+fn ask(m: Model, command: Command) -> (Model, Array[Command]) {
+  send(m, command.failed("failed").status(401, "expired"))
+}
+
+fn load(url: String, name: String, action: String) -> Command {
+  get(url).done(action).failed("failed").latest(name)
+}
+
+fn refresh(m: Model, after: After) -> (Model, Array[Command]) {
+  let start = Model { waiting: ["user", "bookings", "rooms"], incoming: Data { .. }, after, busy: true, ..m }
+  (start, [
+    load("/api/me", "user", "user").status(401, "guest"),
+    load("/api/bookings", "bookings", "bookings"),
+    load("/api/rooms", "rooms", "rooms"),
   ])
 }
 
-fn row(r: Row) -> Node {
-  el("button", [
-    span("subject", r.title),
-    span("room " + r.room, r.room),
-    box("when", [span("day", r.date), span("time", r.time)]),
-    span("who", person(r.owner)), badge(r.status), span("arrow", ""),
-  ]).attr("class", "line booking").on("click", "open")
+fn load_notices(m: Model) -> (Model, Array[Command]) {
+  let (next, commands) = arrive(Model { waiting: m.waiting.push("notices"), ..m }, "user")
+  (next, commands.push(load("/api/notices", "notices", "notices.loaded")))
 }
 
-fn schedule(m: Model) -> Node {
-  let headings = box("line headings", [
-    span("", "予約名"), span("", "会議室"), span("", "日時"), span("", "予約者"), span("", "ステータス"),
-  ])
-  let items = keyed(m.rows, fn(r: Row) { r.id }, row)
-  let content = if m.rows.is_empty() {
-    [box("empty", [text(if m.busy { "読み込み中…" } else { "該当する予約はありません" })])]
-  } else { items }
-  let mut prev = button("pager", "‹", "prev").attr("aria-label", "前のページ")
-  let mut next = button("pager", "›", "next").attr("aria-label", "次のページ")
-  if m.page == 1 { prev = prev.attr("disabled", "") }
-  if m.page >= m.total { next = next.attr("disabled", "") }
-  let pages = box("pages", [prev, text(m.page.to_string() + " / " + m.total.to_string()), next])
-  box("panel", [
-    controls(m), headings, box("rows", content), box("bottom", [text(m.summary), pages]),
-  ])
-}
-
-fn account(m: Model) -> Array[Node] {
-  if !m.user.is_empty() {
-    let role = if m.user == "admin" { "管理者" } else { "一般利用者" }
-    return [text(person(m.user) + "（" + role + "）"), button("primary", "ログアウト", "logout")]
+/// 応答が届くたびに呼び、最後の応答で画面に反映する。
+fn arrive(m: Model, name: String) -> (Model, Array[Command]) {
+  if !m.waiting.contains(name) {
+    return (m, [])
   }
-  [
-    text("デモ用のアカウントを選んでください。"),
-    button("persona", "青木 花　｜　一般利用者", "member"),
-    button("persona", "佐藤 直人　｜　管理者", "admin"),
-  ]
-}
-
-fn editor(m: Model) -> Node {
-  let mut hours: Array[(String, String)] = []
-  for i in 9..=18 {
-    let start = i.to_string()
-    hours = hours.push((start, start + ":00 – " + (i + 1).to_string() + ":00"))
+  let waiting = m.waiting.iter().filter(fn(other: String) { other != name }).collect()
+  if !waiting.is_empty() {
+    return (Model { waiting, ..m }, [])
   }
-  let title = iroha.text_field(iroha.Field { id: "title", label: "予約名", action: "title", required: true, .. }, m.title, "例：企画ミーティング")
-  let room = iroha.select(iroha.Field { id: "room", label: "会議室", action: "room", .. }, m.room, rooms())
-  let date = el("label", [text("日付"), el("input", []).attr("type", "date").attr("id", "day")
-      .attr("class", "ir-input").attr("value", m.day).attr("required", "").on("change", "day")]).attr("class", "ir-field")
-  let hour = iroha.select(iroha.Field { id: "hour", label: "時間", action: "hour", .. }, m.hour, hours)
-  let label = if m.modal == "edit" { "変更を申請" } else { "予約を申請" }
-  let submit = iroha.button(iroha.Button { label, submit: true, busy: m.busy, .. })
-  el("form", [title, room, box("pair", [date, hour]), submit]).on("submit.prevent", "save")
+  let mine = m.mine && !m.incoming.user.is_empty()
+  finish(Model { waiting, mine, data: m.incoming, busy: false, after: After.Nothing, ..m }, m.after)
 }
 
-fn detail(m: Model) -> Array[Node] {
-  let mut items = [
-    badge(m.status), el("strong", [text(m.title)]),
-    text(m.day + "　" + m.hour + ":00 – " + (m.hour.to_int().unwrap_or(0) + 1).to_string() + ":00"),
-    text(m.room + "　／　" + person(m.owner)),
-  ]
-  if m.user == "admin" && m.status == "pending" {
-    items = items.push(box("pair", [button("danger", "却下", "reject"), button("primary", "承認", "approve")]))
+fn finish(m: Model, after: After) -> (Model, Array[Command]) {
+  match after {
+    After.Nothing => (m, []),
+    After.SignedOut => (clear(show(m, "")), []),
+    After.SignedIn(user) => {
+      if m.data.user != user {
+        return fail(m, "localhost から開き、Cookie を許可してください。")
+      }
+      let ready = clear(show(m, ""))
+      (continue_with(Model { resume: "", ..ready }, m.resume), [])
+    },
+    After.Saved => notify(Model { page: page_of(m), ..m }, "予約を申請しました"),
+    After.Announce(message) => notify(m, message),
   }
-  if m.user == m.owner {
-    items = items.push(box("pair", [button("danger", "削除", "confirm"), button("plain", "編集", "edit")]))
+}
+
+/// 申請した予約が載っているページ。
+fn page_of(m: Model) -> Int {
+  let mut i = 0
+  for b in matches(m) {
+    if b.status == "pending" && b.room == m.draft.room && b.day == m.draft.day && b.hour == m.draft.hour {
+      return 1 + i / page_size()
+    }
+    i += 1
   }
-  if m.user.is_empty() { items = items.push(button("plain", "ログイン", "login")) }
-  items
+  m.page
 }
 
-fn notice(n: Notice) -> Node {
-  let title = if n.unread { [span("fresh", "未読"), text(n.title)] } else { [text(n.title)] }
-  el("li", [el("strong", title), el("p", [text(n.body)]), span("at", n.date)])
-}
-
-fn inbox(m: Model) -> Array[Node] {
-  if m.notices.is_empty() {
-    return [text("お知らせはありません。予約が承認または却下されると、ここに届きます。")]
+fn continue_with(m: Model, action: String) -> Model {
+  match action {
+    "new" => Model { draft: blank(m.today), ..show(m, "new") },
+    "mine" => Model { mine: true, ..clear(m) },
+    _ => m,
   }
-  [el("ul", keyed(m.notices, fn(n: Notice) { n.id.to_string() }, notice)).attr("class", "notices")]
 }
 
-fn modal(m: Model) -> Node {
-  let (title, content) = match m.modal {
-    "account" => (if m.user.is_empty() { "ログイン" } else { "アカウント" }, account(m)),
-    "notices" => ("お知らせ", inbox(m)),
-    "new" => ("新規予約", [editor(m)]),
-    "edit" => ("予約の編集", [editor(m)]),
-    "confirm" => ("予約を削除", [text("「" + m.title + "」を削除しますか？"), button("danger", "削除する", "remove")]),
-    "detail" => ("予約の詳細", detail(m)),
-    _ => ("", []),
+fn clear(m: Model) -> Model { Model { query: "", filter: "", room_filter: "", page: 1, mine: false, ..m } }
+
+fn show(m: Model, modal: String) -> Model { Model { modal, error: "", message: "", ..m } }
+
+fn open(m: Model, key: String) -> Model {
+  for b in m.data.bookings {
+    if b.id.to_string() == key {
+      let draft = Draft { title: b.title, room: b.room, day: b.day, hour: b.hour }
+      return Model { id: b.id, owner: b.owner, status: b.status, draft, ..show(m, "detail") }
+    }
   }
-  let errors = if m.error.is_empty() { [] } else { [iroha.field_error("request", m.error)] }
-  iroha.dialog(iroha.Dialog {
-    id: "modal", title, open: !m.modal.is_empty(), close_label: "閉じる", close_action: "close",
-    initial_focus: "title", ..
-  }, [box("dialog-body", content.concat(errors))])
+  m
 }
 
-/// 画面の状態を DOM の記述に変換する。通信やブラウザーの操作はホスト側で行う。
-pub fn view(m: Model) -> Node {
-  let notice = if m.modal.is_empty() && !m.error.is_empty() { m.error } else { m.message }
-  box("shell", [
-    navigation(m),
-    el("main", [hero(m)].concat(places(m)).push(schedule(m))).attr("class", "wrap"),
-    el("div", [text(notice)]).attr("role", "status").attr("class", "toast"),
-    modal(m),
-  ])
+fn turn(m: Model, step: Int) -> Model {
+  let last = pages(matches(m).len())
+  let page = if m.page > last { last } else { m.page } + step
+  Model { page: if page < 1 { 1 } else if page > last { last } else { page }, ..m }
 }
+
+/// サーバーは毎回新しい URL に署名する。同じ写真を何度も読み込まないように、
+/// 期限の5分に達するまでは前の URL を使う。
+fn place(m: Model, rooms: Array[Room]) -> Array[Place] {
+  rooms.iter().map(fn(room: Room) {
+    for old in m.data.places {
+      if object(old.room.photo) == object(room.photo) && m.ticks - old.since < 9 {
+        return Place { room: Room { photo: old.room.photo, ..room }, since: old.since }
+      }
+    }
+    Place { room, since: m.ticks }
+  }).collect()
+}
+
+fn object(url: String) -> String { url.split("?")[0] }
+
+fn notify(m: Model, message: String) -> (Model, Array[Command]) {
+  (Model { message, ..m }, [delay(3000, "hush").latest("toast")])
+}
+
+fn fail(m: Model, error: String) -> (Model, Array[Command]) {
+  (Model { error, busy: false, waiting: [], after: After.Nothing, ..m }, [])
+}
+
+fn problem(body: String) -> String {
+  match Json.decode[Problem](body) { Ok(p) => p.message, Err(_) => unreadable() }
+}
+
+fn unreadable() -> String { "サーバーと通信できませんでした。" }
+
+/// お知らせは画面を開いている間にも届く。
+fn tick() -> Command { delay(30000, "tick") }
+
+/// 読んでいる間は、お知らせの一覧を変えない。
+fn idle(m: Model) -> Bool { !m.busy && !m.data.user.is_empty() && m.modal != "notices" }

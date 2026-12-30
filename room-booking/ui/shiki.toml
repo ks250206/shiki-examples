@@ -4,5 +4,6 @@ version = "0.1.0"
 edition = "2026"
 
 [dependencies]
-miyabi = { git = "https://github.com/ks250206/miyabi.git", rev = "88b226ea6ea8d9ceaf2e449568a723837907be78" }
-iroha = { git = "https://github.com/ks250206/iroha.git", rev = "f1ab8254ec675939eedcda2925292ae3f0d7272a" }
+miyabi = { git = "https://github.com/ks250206/miyabi.git", rev = "851ef7d21de4f866ae5eb5a372430c74391370c4" }
+iroha = { git = "https://github.com/ks250206/iroha.git", rev = "772193770485fdf149cf3bd46af793498c9b770d" }
+shared = { path = "../shared" }

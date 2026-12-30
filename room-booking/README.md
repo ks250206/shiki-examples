@@ -98,6 +98,7 @@ bash scripts/start.sh 127.0.0.1:4173 --photos http://127.0.0.1:9000
 
 | 場所 | 役割 |
 | --- | --- |
+| [shared/src/lib.shiki](shared/src/lib.shiki) | サーバーと画面が送受信する値の型。両方が同じ定義を使う |
 | [api/src/contract.shiki](api/src/contract.shiki) | kensa で入力規則を定義。keiyaku の操作定義から michi のルート、OpenAPI 3.1、型付き SDK を生成 |
 | [api/src/main.shiki](api/src/main.shiki) | HTTP の受信と静的ファイルの配信。michi の CSRF 検査と、SQLite に保存する sekisho のセッション・権限判定を適用 |
 | [api/src/telemetry.shiki](api/src/telemetry.shiki) | observe_michi でリクエストを計測し、DB を使う処理の時間を子スパンに記録 |
@@ -105,8 +106,10 @@ bash scripts/start.sh 127.0.0.1:4173 --photos http://127.0.0.1:9000
 | [api/src/notices.shiki](api/src/notices.shiki) | hikyaku で承認・却下のお知らせを保存し、画面への表示、Webhook とメールの送信、再試行を行う |
 | [api/src/photos.shiki](api/src/photos.shiki) | kura で写真の送受信用 URL を発行し、大きさの確認と差し替えを行う。使われていないファイルは tehai のジョブで片付ける |
 | [schema.sql](schema.sql)・[policy.json](policy.json) | 予約、セッション、写真、お知らせ、ジョブのテーブル、有効な予約だけを対象とする一意インデックスと、実行を許す名前付き SQL |
-| [ui/src/lib.shiki](ui/src/lib.shiki) | miyabi でキー付きの行を描画し、iroha でフォームとダイアログを構成 |
-| [web/app.mjs](web/app.mjs) | 生成した TypeScript クライアントを使って通信し、表示状態・検索・6 件ごとのページ分割を管理 |
+| [ui/src/lib.shiki](ui/src/lib.shiki) | 操作と応答から次の状態を決め、必要な通信を miyabi の処理として返す。ログイン後の再開、お知らせの定期確認も扱う |
+| [ui/src/screen.shiki](ui/src/screen.shiki) | miyabi でキー付きの行を描画し、iroha でフォームとダイアログを構成 |
+| [ui/tests/update.shiki](ui/tests/update.shiki) | ブラウザーも通信も使わずに、画面の動作を検証 |
+| [web/main.mjs](web/main.mjs) | 画面を起動する。写真は、生成した TypeScript クライアントを使ってブラウザーから直接送る |
 | [e2e/src/lib.shiki](e2e/src/lib.shiki) | keiko で予約申請・再読み込み・承認・削除を検証 |
 
 予約 API の仕様書は起動後に [openapi.json](http://localhost:4173/openapi.json) から読めます。セッション用の `/api/me`、`/api/login/{role}`、`/api/logout` はデモ専用です。

@@ -2,12 +2,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-for pkg in api ui e2e; do
+for pkg in shared api ui e2e; do
   shiki fmt --check "$pkg"
   shiki check "$pkg" --locked
   shiki lint "$pkg"
 done
 shiki test api
+shiki test ui
 npm run build
 
 # Test a fresh database; do not use or modify the developer's reservations.

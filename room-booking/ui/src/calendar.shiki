@@ -1,0 +1,48 @@
+// 日付は日本時間で表示する。
+
+fn weekday(year: Int, month: Int, day: Int) -> String {
+  let y = if month < 3 { year - 1 } else { year }
+  let shift = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4]
+  let names = ["日", "月", "火", "水", "木", "金", "土"]
+  names[(y + y / 4 - y / 100 + y / 400 + shift[month - 1] + day) % 7]
+}
+
+fn parts(date: String) -> Option[(Int, Int, Int)] {
+  let [y, m, d] = date.split("-") else {
+    return None
+  }
+  let (year, month, day) = (y.to_int()?, m.to_int()?, d.to_int()?)
+  if year < 1 || month < 1 || month > 12 { None } else { Some((year, month, day)) }
+}
+
+/// "2026-12-31" を "12/31(木)" にする。
+pub fn short(date: String) -> String {
+  let Some((y, m, d)) = parts(date) else {
+    return date
+  }
+  m.to_string() + "/" + d.to_string() + "(" + weekday(y, m, d) + ")"
+}
+
+/// "2026-12-31" を "2026年12月31日木曜日" にする。
+pub fn long(date: String) -> String {
+  let Some((y, m, d)) = parts(date) else {
+    return date
+  }
+  y.to_string() + "年" + m.to_string() + "月" + d.to_string() + "日" + weekday(y, m, d) + "曜日"
+}
+
+pub fn clock(hour: Int) -> String { hour.to_string().pad_start(2, "0") + ":00" }
+
+/// Unix 時間のミリ秒を "12/31 9:05" にする。
+pub fn stamp(millis: Int) -> String {
+  let minutes = millis / 60000 + 9 * 60
+  // 3月1日を年の始まりとし、400年の周期で月日を求める。
+  let day = (minutes / 1440 + 719468) % 146097
+  let year = (day - day / 1460 + day / 36524 - day / 146096) / 365
+  let rest = day - (365 * year + year / 4 - year / 100)
+  let index = (5 * rest + 2) / 153
+  let month = if index < 10 { index + 3 } else { index - 9 }
+  let date = rest - (153 * index + 2) / 5 + 1
+  let minute = (minutes % 60).to_string().pad_start(2, "0")
+  month.to_string() + "/" + date.to_string() + " " + (minutes / 60 % 24).to_string() + ":" + minute
+}

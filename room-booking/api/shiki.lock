@@ -6,7 +6,7 @@
       "name": "rooms_api",
       "version": "0.1.0",
       "source": "root",
-      "sha256": "de053391f8d91fb6a896075331e10d29072608bec454a8d117dcbfafacde8212",
+      "sha256": "eb147d7025ffc35f2736dfdc679513c7e2a429af4e350eed1dd2c6584554808e",
       "license": null,
       "effects": [],
       "dependencies": {
@@ -18,7 +18,8 @@
         "observe": 7,
         "observe_michi": 8,
         "sekisho": 9,
-        "shazo": 10,
+        "shared": 10,
+        "shazo": 11,
         "tehai": 2
       }
     },
@@ -165,6 +166,15 @@
       "dependencies": {
         "michi": 6
       }
+    },
+    {
+      "name": "shared",
+      "version": "0.1.0",
+      "source": "path",
+      "sha256": "28280f30275e611f739a4f3a77ab159bd258ba2753575e4e16cae5cfa0d543c9",
+      "license": null,
+      "effects": [],
+      "dependencies": {}
     },
     {
       "name": "shazo",
