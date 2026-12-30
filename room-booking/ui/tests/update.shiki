@@ -1,0 +1,125 @@
+import miyabi.command.{Command, call, delay}
+import rooms_ui.{initial, update}
+import rooms_ui.calendar
+import rooms_ui.model.{Model, matches}
+
+fn row(id: Int, title: String, owner: String, status: String) -> String {
+  "{\"id\":" + id.to_string() + ",\"title\":\"" + title + "\",\"room\":\"Sora\",\"day\":\"2026-12-31\",\"hour\":" + (8 + id).to_string() + ",\"owner\":\"" + owner + "\",\"status\":\"" + status + "\"}"
+}
+
+fn act(m: Model, action: String, value: String) -> Model { update(m, action, value, "").0 }
+
+fn urls(commands: Array[Command]) -> Array[String] {
+  commands.iter().filter(fn(c: Command) { c.kind == "request" }).map(fn(c: Command) { c.name + " " + c.url }).collect()
+}
+
+/// 予約8件と、未読のお知らせ1件を読み込んだ状態。
+fn load(m: Model, user: String) -> Model {
+  let mut rows: Array[String] = []
+  for i in 1..=8 { rows = rows.push(row(i, "会議" + i.to_string(), if i % 2 == 0 { "member" } else { "admin" }, "pending")) }
+  let ready = act(act(m, "bookings", "[" + rows.join(",") + "]"), "rooms", "[{\"name\":\"Sora\",\"photo\":\"/a?1\",\"editable\":false}]")
+  if user.is_empty() {
+    return act(ready, "guest", "")
+  }
+  act(act(ready, "user", user), "notices.loaded", "{\"unread\":1,\"items\":[{\"id\":5,\"title\":\"承認\",\"body\":\"\",\"at\":0,\"unread\":true}]}")
+}
+
+fn start(user: String) -> Model { load(initial("2026-12-31").0, user) }
+
+@test fn everything_appears_at_once() {
+  let (m, commands) = initial("2026-12-31")
+  assert m.busy && urls(commands) == ["GET /api/me", "GET /api/bookings", "GET /api/rooms"]
+  let waiting = act(act(m, "bookings", "[]"), "rooms", "[]")
+  let (named, more) = update(waiting, "user", "member", "")
+  assert urls(more) == ["GET /api/notices"]
+  assert named.busy && named.data.user.is_empty()
+  let ready = act(named, "notices.loaded", "{\"unread\":0,\"items\":[]}")
+  assert !ready.busy && ready.data.user == "member"
+}
+
+@test fn a_failed_load_keeps_the_page() {
+  let m = start("member")
+  let (loading, _) = update(m, "removed", "", "")
+  let failed = act(loading, "failed", "{\"message\":\"一覧を取得できません。\"}")
+  assert !failed.busy && failed.error == "一覧を取得できません。"
+  // 残りの応答が後から届いても、一部だけを反映しない。
+  assert act(act(failed, "bookings", "[]"), "guest", "").data == m.data
+  assert act(loading, "bookings", "<html>").error == "サーバーと通信できませんでした。"
+}
+
+@test fn filters_and_pages() {
+  let m = start("member")
+  assert matches(m).len() == 8 && act(m, "next", "").page == 2
+  assert act(act(m, "next", ""), "next", "").page == 2 && act(m, "prev", "").page == 1
+  let mine = act(act(m, "next", ""), "mine", "")
+  assert mine.page == 1 && matches(mine).len() == 4
+  assert matches(act(mine, "search", " 会議2 ")).len() == 1
+  assert matches(act(m, "filter", "approved")).is_empty()
+  // ログアウトすると、自分の予約だけの表示をやめる。
+  let left = load(update(mine, "signed_out", "", "").0, "")
+  assert !left.mine && matches(left).len() == 8
+}
+
+@test fn login_continues_the_action() {
+  let m = act(start(""), "new", "")
+  assert m.modal == "account"
+  let (sent, commands) = update(m, "member", "", "")
+  assert sent.busy && urls(commands) == ["POST /api/login/member"]
+  let (loading, _) = update(sent, "signed_in", "", "member")
+  assert load(loading, "member").modal == "new"
+  let last = act(act(act(loading, "bookings", "[]"), "rooms", "[]"), "user", "member")
+  assert update(last, "notices.loaded", "{\"unread\":0,\"items\":[]}", "").1 == [call("focus", "title")]
+  // Cookie が保存されないと、ログインしていないままになる。
+  let refused = load(loading, "")
+  assert refused.modal == "account" && refused.error.contains("Cookie")
+}
+
+@test fn saving_a_booking() {
+  let m = act(start("member"), "new", "")
+  assert act(m, "save", "").error == "予約名を入力してください。"
+  let filled = act(act(m, "title", "読書会"), "hour", "16")
+  let (sent, commands) = update(filled, "save", "", "")
+  assert urls(commands) == ["POST /api/bookings"] && commands[1].body.contains("読書会")
+  assert act(sent, "title", "別名") == sent
+  let (loading, _) = update(sent, "saved", "", "")
+  let saved = load(loading, "member")
+  // 16時の予約は8件目なので、2ページ目を開く。
+  assert saved.page == 2 && saved.modal.is_empty() && saved.message == "予約を申請しました"
+  let expired = act(sent, "expired", "{\"message\":\"ログインしてください。\"}")
+  assert expired.modal == "account" && expired.data.user.is_empty() && expired.error == "ログインしてください。"
+  assert expired.draft.title == "読書会"
+}
+
+@test fn notices_arrive_only_while_idle() {
+  let m = start("member")
+  let (_, commands) = update(m, "tick", "", "")
+  assert commands[0] == delay(30000, "tick")
+  assert urls(update(m, "poll", "true", "").1) == ["GET /api/notices"]
+  assert update(m, "poll", "false", "").1.is_empty()
+  let (reading, sent) = update(m, "notices", "", "")
+  assert urls(sent) == ["POST /api/notices/read"]
+  let read = act(reading, "notices.read", "")
+  assert read.data.unread == 0 && read.modal == "notices"
+  assert act(read, "polled", "{\"unread\":9,\"items\":[]}") == read
+}
+
+@test fn photo_urls_stay_while_fresh() {
+  let photo = fn(m: Model) { m.data.places[0].room.photo }
+  let again = fn(m: Model, url: String) {
+    let loading = update(m, "removed", "", "").0
+    let rooms = act(loading, "rooms", "[{\"name\":\"Sora\",\"photo\":\"" + url + "\",\"editable\":false}]")
+    act(act(rooms, "bookings", "[]"), "guest", "")
+  }
+  let m = start("")
+  assert photo(again(m, "/a?2")) == "/a?1" && photo(again(m, "/b?1")) == "/b?1"
+  let mut later = m
+  for _ in 1..=9 { later = act(later, "tick", "") }
+  assert photo(again(later, "/a?2")) == "/a?2"
+}
+
+@test fn japanese_dates() {
+  assert calendar.short("2026-12-31") == "12/31(木)" && calendar.short("2028-02-29") == "2/29(火)"
+  assert calendar.long("2027-01-01") == "2027年1月1日金曜日" && calendar.short("不明") == "不明"
+  assert calendar.stamp(0) == "1/1 9:00" && calendar.stamp(1798729500000) == "1/1 0:05"
+  assert calendar.stamp(1835362740000) == "2/28 23:59" && calendar.stamp(1835362800000) == "2/29 0:00"
+}

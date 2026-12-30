@@ -1,0 +1,64 @@
+import shared.{Booking, Draft, Notice, Room}
+
+pub struct Place {
+  pub room: Room,
+  /// この URL を受け取ったときの `Model.ticks`。
+  pub since: Int,
+}
+
+/// サーバーから読み込んだ内容。すべてそろってから画面に反映する。
+pub struct Data {
+  pub user: String = "",
+  pub bookings: Array[Booking] = [],
+  pub places: Array[Place] = [],
+  pub notices: Array[Notice] = [],
+  pub unread: Int = 0,
+}
+
+/// 読み込みが終わった後にすること。
+pub enum After {
+  Nothing,
+  SignedIn(String),
+  SignedOut,
+  Saved,
+  Announce(String),
+}
+
+pub struct Model {
+  pub today: String,
+  pub data: Data = Data { .. },
+  pub incoming: Data = Data { .. },
+  /// まだ届いていない応答の名前。
+  pub waiting: Array[String] = [],
+  pub after: After = After.Nothing,
+  pub busy: Bool = false,
+  pub ticks: Int = 0,
+  pub query: String = "",
+  pub filter: String = "",
+  pub room_filter: String = "",
+  pub mine: Bool = false,
+  pub page: Int = 1,
+  pub modal: String = "",
+  /// ログインした後に続ける操作。
+  pub resume: String = "",
+  pub id: Int = 0,
+  pub owner: String = "",
+  pub status: String = "",
+  pub draft: Draft,
+  pub message: String = "",
+  pub error: String = "",
+}
+
+pub fn page_size() -> Int { 6 }
+
+pub fn blank(today: String) -> Draft { Draft { title: "", room: "Sora", day: today, hour: 10 } }
+
+/// 検索と絞り込みに合う予約。
+pub fn matches(m: Model) -> Array[Booking] {
+  let term = m.query.trim().to_lower()
+  m.data.bookings.iter().filter(fn(b: Booking) {
+    (!m.mine || b.owner == m.data.user) && (m.filter.is_empty() || b.status == m.filter) && (m.room_filter.is_empty() || b.room == m.room_filter) && b.title.to_lower().contains(term)
+  }).collect()
+}
+
+pub fn pages(count: Int) -> Int { if count == 0 { 1 } else { (count + page_size() - 1) / page_size() } }

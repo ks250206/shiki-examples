@@ -17,12 +17,12 @@ extract() {
   for file in "$@"; do git -C "$cache" show "$rev:$file" > "$dest/$(basename "$file")"; done
 }
 
-extract ui miyabi dist host/dom.mjs host/state.mjs
+extract ui miyabi dist host/app.mjs host/dom.mjs host/state.mjs
 extract ui iroha dist host/iroha.mjs styles/iroha.css
 extract api keiyaku .cache/sdk scripts/generate.mjs scripts/sdk.mjs
 extract e2e keiko .cache/driver driver/cli.mjs driver/chromium.mjs driver/fixture.mjs
 node .cache/sdk/generate.mjs api/src/spec.shiki .cache/generated
 cp .cache/generated/openapi.json dist/
 node_modules/.bin/tsc --target es2022 --module esnext --strict --outDir dist .cache/generated/client.ts
-shiki build ui/src/lib.shiki --target js -o dist/view.mjs
+shiki build ui/src/lib.shiki --target js -o dist/ui.mjs
 cp web/* dist/
