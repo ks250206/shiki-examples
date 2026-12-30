@@ -11,6 +11,12 @@ pub struct Row {
   pub status: String,
 }
 
+pub struct Place {
+  pub name: String,
+  pub photo: String,
+  pub editable: Bool,
+}
+
 pub struct Model {
   pub user: String,
   pub today: String,
@@ -20,6 +26,7 @@ pub struct Model {
   pub room_filter: String,
   pub mine: Bool,
   pub rows: Array[Row],
+  pub rooms: Array[Place],
   pub page: Int,
   pub total: Int,
   pub modal: String,
@@ -90,6 +97,29 @@ fn select(label: String, action: String, value: String, options: Array[(String, 
 
 fn rooms() -> Array[(String, String)] {
   [("Sora", "Sora"), ("Mori", "Mori"), ("Umi", "Umi")]
+}
+
+fn place(p: Place) -> Node {
+  let picture = if p.photo.is_empty() {
+    span("photo room " + p.name, "")
+  } else {
+    el("img", []).attr("class", "photo").attr("src", p.photo).attr("alt", p.name + "の写真")
+  }
+  let mut items = [picture, span("place-name", p.name)]
+  if p.editable {
+    let file = el("input", []).attr("type", "file").attr("accept", "image/jpeg,image/png,image/webp")
+      .attr("aria-label", p.name + "の写真を変更").on("change", "photo")
+    items = items.push(el("label", [text("写真を変更"), file]).attr("class", "plain upload"))
+  }
+  box("place", items)
+}
+
+/// 写真の保存先がなく、写真も登録できないときは表示しない。
+fn places(m: Model) -> Array[Node] {
+  if !m.rooms.iter().any(fn(p: Place) { p.editable || !p.photo.is_empty() }) {
+    return []
+  }
+  [box("places", keyed(m.rooms, fn(p: Place) { p.name }, place))]
 }
 
 fn controls(m: Model) -> Node {
@@ -195,7 +225,7 @@ pub fn view(m: Model) -> Node {
   let notice = if m.modal.is_empty() && !m.error.is_empty() { m.error } else { m.message }
   box("shell", [
     navigation(m),
-    el("main", [hero(m), schedule(m)]).attr("class", "wrap"),
+    el("main", [hero(m)].concat(places(m)).push(schedule(m))).attr("class", "wrap"),
     el("div", [text(notice)]).attr("role", "status").attr("class", "toast"),
     modal(m),
   ])

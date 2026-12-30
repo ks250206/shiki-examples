@@ -39,6 +39,46 @@ bash scripts/start.sh 127.0.0.1:4173 --collector http://127.0.0.1:4318
 
 送信先を変えるときは、[policy.json](policy.json) の `network` も変更してください。サーバーは Ctrl+C を受け取ると、処理中のリクエストに応答し、残りの計測データを送ってから終了します。`/metrics` に認証はありません。公開するアプリでは、外部から読めないようにしてください。
 
+### 承認・却下のお知らせを送る
+
+予約を承認または却下すると、お知らせのジョブを予約と同じトランザクションで保存します。送信先を指定せずに起動した間のお知らせは、DB に残ります。次のように受信側を起動してから、送信先を付けてサーバーを起動すると届きます。
+
+```sh
+node scripts/receiver.mjs 4190
+```
+
+```sh
+bash scripts/start.sh 127.0.0.1:4173 --notify http://127.0.0.1:4190/
+```
+
+受信側は、届いた内容を1行ずつ JSON で表示します。`node scripts/receiver.mjs 4190 3` のように回数を付けると、最初の3回を断るので、再試行の様子を見られます。10回失敗したお知らせは止まり、次のコマンドで確認できます。
+
+```sh
+sqlite3 data/rooms.sqlite3 "select id, payload, last_error from tehai_jobs where state = 'failed'"
+```
+
+送信の途中でサーバーが止まると、同じお知らせが2回届くことがあります。受信側は `idempotency-key` ヘッダーで重複を見分けてください。
+
+### 会議室の写真を登録する
+
+写真は S3 互換ストレージに保存します。[MinIO](https://github.com/minio/minio) の実行ファイルを用意し、同じ認証情報でストレージとサーバーを起動してください。MinIO は Go があれば `go install github.com/minio/minio@latest` で作れます。別の場所にある場合は、環境変数 `MINIO` でパスを指定します。
+
+```sh
+export S3_ACCESS_KEY=hare-rooms S3_SECRET_KEY=change-this-key
+bash scripts/storage.sh
+```
+
+```sh
+export S3_ACCESS_KEY=hare-rooms S3_SECRET_KEY=change-this-key
+bash scripts/start.sh 127.0.0.1:4173 --photos http://127.0.0.1:9000
+```
+
+管理者の「佐藤 直人」でログインすると、会議室ごとに「写真を変更」が表示されます。JPEG、PNG、WebP を 5 MB まで登録でき、ほかの利用者にも表示されます。
+
+ファイルはサーバーを通さず、5分間だけ有効な URL を使ってブラウザーからストレージへ直接送ります。サーバーは届いたファイルの大きさを確認してから登録します。画像の中身までは検査しません。登録されなかったファイルと差し替え前の写真は、20分後にジョブが削除します。
+
+送信先や保存先を変えるときは、[policy.json](policy.json) の `network` も変更してください。`--collector`、`--notify`、`--photos` は同時に指定できます。Docker Compose の構成には、お知らせの受信側と写真の保存先は含まれません。
+
 ## 試す
 
 1. 「新規予約」から一般利用者の「青木 花」を選び、予約名と日時を入力して申請します。9 時から 18 時開始までの各枠は 1 時間です。時刻は日本時間で扱います。
@@ -56,7 +96,9 @@ bash scripts/start.sh 127.0.0.1:4173 --collector http://127.0.0.1:4318
 | [api/src/main.shiki](api/src/main.shiki) | HTTP の受信と静的ファイルの配信。michi の CSRF 検査と、SQLite に保存する sekisho のセッション・権限判定を適用 |
 | [api/src/telemetry.shiki](api/src/telemetry.shiki) | observe_michi でリクエストを計測し、DB を使う処理の時間を子スパンに記録 |
 | [api/src/reservations.shiki](api/src/reservations.shiki) | shazo のトランザクションで一覧を取得。更新は所有者や状態を SQL の条件に含めて 1 文で実行 |
-| [schema.sql](schema.sql)・[policy.json](policy.json) | 予約とセッションのテーブル、有効な予約だけを対象とする一意インデックスと、実行を許す名前付き SQL |
+| [api/src/notices.shiki](api/src/notices.shiki) | tehai で承認・却下のお知らせを保存し、送信と再試行を行う |
+| [api/src/photos.shiki](api/src/photos.shiki) | kura で写真の送受信用 URL を発行。大きさの確認、差し替え、使われていないファイルの片付けも行う |
+| [schema.sql](schema.sql)・[policy.json](policy.json) | 予約、セッション、写真、ジョブのテーブル、有効な予約だけを対象とする一意インデックスと、実行を許す名前付き SQL |
 | [ui/src/lib.shiki](ui/src/lib.shiki) | miyabi でキー付きの行を描画し、iroha でフォームとダイアログを構成 |
 | [web/app.mjs](web/app.mjs) | 生成した TypeScript クライアントを使って通信し、表示状態・検索・6 件ごとのページ分割を管理 |
 | [e2e/src/lib.shiki](e2e/src/lib.shiki) | keiko で予約申請・再読み込み・承認・削除を検証 |
@@ -77,4 +119,6 @@ npm test
 
 インストール済みの Chromium を使う場合は `CHROMIUM_PATH=/usr/bin/chromium npm test` でも実行できます。
 
-Shiki の整形・型検査・lint・単体テスト後、一時 DB を使って実際に HTTP サーバーを起動します。標準の Keiko ドライバーに `--base-url http://localhost:4173` を渡します。旧来の `table.select`（比較用の `--legacy`）と既定の `michi.dispatch` に対して、DB を初期化し直して同じテストを実行します。[追加の統合テスト](scripts/integration.mjs) では 2 つのブラウザーコンテキストで競合、編集、権限、承認・却下、削除、ログアウトを確認します。最後にサーバーを再起動し、ログイン状態が残ることと、停止するまでの計測データが[テスト用の受信サーバー](scripts/collector.mjs)に届くことを確認します。
+Shiki の整形・型検査・lint・単体テスト後、一時 DB を使って実際に HTTP サーバーを起動します。標準の Keiko ドライバーに `--base-url http://localhost:4173` を渡します。旧来の `table.select`（比較用の `--legacy`）と既定の `michi.dispatch` に対して、DB を初期化し直して同じテストを実行します。[追加の統合テスト](scripts/integration.mjs) では 2 つのブラウザーコンテキストで競合、編集、権限、承認・却下、削除、ログアウトを確認します。最後にサーバーを再起動し、ログイン状態が残ることと、停止するまでの計測データが[テスト用の受信サーバー](scripts/collector.mjs)に届くこと、再起動前のお知らせが再試行を経て届くことを確認します。
+
+`minio` が見つかれば、[写真の登録、差し替え、片付け](scripts/photos.mjs)も実際の MinIO で確認します。見つからなければ省略し、その旨を表示します。

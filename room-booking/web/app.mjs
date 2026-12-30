@@ -11,7 +11,7 @@ const today = date.toLocaleDateString("sv-SE", jst);
 const blank = { id: "", title: "", room: "Sora", day: today, hour: "10", owner: "", status: "" };
 const filters = { query: "", filter: "", room_filter: "", page: 1, mine: false };
 const store = signal({
-  ...blank, ...filters, all: [], user: "", busy: true, modal: "", message: "", error: "",
+  ...blank, ...filters, all: [], rooms: [], user: "", busy: true, modal: "", message: "", error: "",
   today: date.toLocaleDateString("ja-JP", { ...jst, dateStyle: "full" }),
 });
 const update = patch => store.set({ ...store.get(), ...patch });
@@ -35,12 +35,24 @@ function project(m) {
   return view({ ...m, page, total, rows, summary });
 }
 
+// The server signs a new URL each time. Keep the one on screen while it is
+// fresh, so that the browser does not load the same photo again.
+const shown = new Map();
+function photo(room) {
+  const old = shown.get(room.name);
+  const object = url => url.split("?")[0];
+  if (old && object(old.url) === object(room.photo) && Date.now() - old.at < 300_000) return { ...room, photo: old.url };
+  shown.set(room.name, { url: room.photo, at: Date.now() });
+  return room;
+}
+
 async function refresh() {
-  const [list, me] = await Promise.all([api.listBookings(base), fetch("/api/me")]);
+  const [list, rooms, me] = await Promise.all([api.listBookings(base), api.listRooms(base), fetch("/api/me")]);
   if (!list.ok) throw new Error(list.error.message);
+  if (!rooms.ok) throw new Error(rooms.error.message);
   if (!me.ok && me.status !== 401) throw new Error("利用者を確認できません。");
   const user = me.ok ? await me.text() : "";
-  update({ all: list.data, user, mine: user !== "" && store.get().mine });
+  update({ all: list.data, rooms: rooms.data.map(photo), user, mine: user !== "" && store.get().mine });
 }
 
 let timer;
@@ -75,8 +87,24 @@ async function submit(action, m) {
   notify(message);
 }
 
+// The file goes straight to the object storage. The server only signs the URL
+// and checks the result.
+async function upload(room, file) {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("JPEG、PNG、WebP の画像を選んでください。");
+  if (file.size > 5 * 1024 * 1024) throw new Error("写真は 5 MB 以下にしてください。");
+  const begun = await api.startPhoto(base, { room }, { content_type: file.type });
+  if (!begun.ok) throw new Error(begun.error.message);
+  const sent = await fetch(begun.data.url, { method: "PUT", headers: { "Content-Type": file.type }, body: file })
+    .catch(() => ({ ok: false }));
+  if (!sent.ok) throw new Error("写真を送信できません。");
+  const saved = await api.savePhoto(base, { room }, { key: begun.data.key });
+  if (!saved.ok) throw new Error(saved.error.message);
+  await refresh();
+  notify(room + " の写真を変更しました");
+}
+
 let next = "";
-async function dispatch(action, value, key) {
+async function dispatch(action, value, key, event) {
   const m = store.get();
   if (m.busy) return;
   const show = (modal, patch = {}) => update({ modal, error: "", message: "", ...patch });
@@ -99,9 +127,16 @@ async function dispatch(action, value, key) {
     case "prev": return update({ page: Math.max(1, m.page - 1) });
     case "next": return update({ page: m.page + 1 });
   }
+  const file = action === "photo" ? event.target.files[0] : undefined;
+  if (action === "photo") {
+    event.target.value = "";
+    if (!file) return;
+  }
   update({ busy: true, error: "" });
   try {
-    if (["member", "admin", "logout"].includes(action)) {
+    if (file) {
+      await upload(key, file);
+    } else if (["member", "admin", "logout"].includes(action)) {
       const path = action === "logout" ? "/api/logout" : "/api/login/" + action;
       const res = await fetch(path, { method: "POST" });
       if (!res.ok) throw new Error("アカウントを切り替えられません。");

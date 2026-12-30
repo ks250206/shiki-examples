@@ -6,7 +6,10 @@ import michi.table
 import observe
 import observe_michi
 import sekisho
+import kura
 import contract
+import notices
+import photos
 import reservations.{problem, schedule, change}
 import telemetry.{Telemetry, telemetry, step}
 
@@ -14,7 +17,7 @@ fn grants(id: sekisho.Identity) -> Array[sekisho.Permission] {
   let write = sekisho.Permission { name: "write" }
   match id.subject {
     "member" => [write],
-    "admin" => [write, sekisho.Permission { name: "review" }],
+    "admin" => [write, sekisho.Permission { name: "review" }, sekisho.Permission { name: "photo" }],
     _ => [],
   }
 }
@@ -31,8 +34,17 @@ fn routes() -> table.Table[String] {
   result
 }
 
+/// リクエストの処理で共有するもの。
+struct Services {
+  seen: Telemetry,
+  sessions: sekisho.DbSessions,
+  csrf: michi.Csrf,
+  store: Option[kura.Bucket],
+}
+
 // ローカルのデモ用。実運用では TestProvider を OIDC に置き換える。
-async fn api(seen: Telemetry, sessions: sekisho.DbSessions, csrf: michi.Csrf, action: String, ctx: michi.Context) -> http.Response effects { Async, Network, Clock, Random, Database, Console } {
+async fn api(shared: Services, action: String, ctx: michi.Context) -> http.Response effects { Async, Network, Clock, Random, Database, Console } {
+  let Services { seen, sessions, csrf, store } = shared
   if (await csrf.before(ctx)).is_err() {
     return problem(403, "同じサイトから操作してください。")
   }
@@ -63,6 +75,10 @@ async fn api(seen: Telemetry, sessions: sekisho.DbSessions, csrf: michi.Csrf, ac
   let Ok(found) = await sessions.user(ctx.req) else {
     return problem(500, "利用者を確認できません。")
   }
+  if action == "listRooms" {
+    let editor = found.map(fn(user: sekisho.User) { sekisho.permits(user, sekisho.Permission { name: "photo" }) })
+    return await photos.list(store, editor.unwrap_or(false))
+  }
   let Some(user) = found else {
     return problem(401, "ログインしてください。")
   }
@@ -72,16 +88,30 @@ async fn api(seen: Telemetry, sessions: sekisho.DbSessions, csrf: michi.Csrf, ac
   let name = match action {
     "approve" | "reject" => "review",
     "createBooking" | "editBooking" | "removeBooking" => "write",
+    "startPhoto" | "savePhoto" => "photo",
     _ => return problem(404, "操作が見つかりません。"),
   }
   if !sekisho.permits(user, sekisho.Permission { name }) {
     return problem(403, "この操作には管理者権限が必要です。")
   }
+  if name == "photo" {
+    let Some(bucket) = store else {
+      return problem(503, "写真の保存先が設定されていません。")
+    }
+    let room = ctx.param_opt("room").unwrap_or("")
+    if !["Sora", "Mori", "Umi"].contains(room) {
+      return problem(404, "会議室が見つかりません。")
+    }
+    let work = async fn() -> http.Response effects { Async, Clock, Database, Network, Random } {
+      if action == "startPhoto" { await photos.start(bucket, room, ctx.req) } else { await photos.save(bucket, room, ctx.req) }
+    }
+    return await step(seen, ctx, "change photo", work)
+  }
   let id = ctx.param_int("id").unwrap_or(0)
   if action != "createBooking" && id < 1 {
     return problem(400, "予約番号が不正です。")
   }
-  let work = async fn() -> http.Response effects { Async, Database } {
+  let work = async fn() -> http.Response effects { Async, Clock, Database } {
     await change(action, id, user.identity.subject, ctx.req)
   }
   await step(seen, ctx, "change booking", work)
@@ -126,21 +156,32 @@ fn option(args: Array[String], name: String) -> Result[Option[String], String] {
 
 async fn report(message: String) -> Unit effects { Async, Console } { eprintln(message) }
 
-async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem, Clock, Network, Random, Database, Process } {
+async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem, Clock, Network, Random, Database, Process, Environment } {
   let args = await Cli.args()?
   let address = args.get(0).unwrap_or("127.0.0.1:4173")
   let legacy = args.contains("--legacy")
   let collector = option(args, "--collector")?
+  let notify = match option(args, "--notify")? {
+    Some(url) => Some(notices.target(url)?),
+    None => None,
+  }
+  let store = match option(args, "--photos")? {
+    Some(url) => Some(await photos.storage(url)?),
+    None => None,
+  }
   let seen = await telemetry(collector.is_some())?
-  let sessions = sekisho.db_sessions("rooms", 3600)?
-  let csrf = michi.csrf("http://localhost:4173")?
+  let shared = Services {
+    seen, store,
+    sessions: sekisho.db_sessions("rooms", 3600)?,
+    csrf: michi.csrf("http://localhost:4173")?,
+  }
   let router = routes()
   // ブラウザーから直接届くので、リクエストの traceparent は引き継がない。
   let measure = observe_michi.telemetry(seen.tracer, seen.registry).ignore_remote_parent()
   let app = michi.app(router).use_mw(measure).recover_error(ApiErrors {})
   app.check()?
   let handle = async fn(action: String, ctx: michi.Context) -> Result[http.Response, michi.Error] effects { Async, Network, Clock, Random, Database, Console } {
-    Ok(await api(seen, sessions, csrf, action, ctx))
+    Ok(await api(shared, action, ctx))
   }
   let reply = async fn(req: http.Request) -> Result[http.Response, String] effects { Async, Network, Clock, Random, Database, Console, FileSystem } {
     let path = http.path_only(req)
@@ -151,7 +192,7 @@ async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem, Cl
         await michi.dispatch(app, req, None, handle)
       } else {
         match router.select(req, None) {
-          table.Found(action, ctx) => await api(seen, sessions, csrf, action, ctx),
+          table.Found(action, ctx) => await api(shared, action, ctx),
           table.Missing => problem(404, "操作が見つかりません。"),
           table.Automatic(res, _) => res,
           table.Rejected(err) => table.default_error(err),
@@ -166,18 +207,33 @@ async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem, Cl
   println("Hare Rooms  http://localhost:4173")
   // SQLite への書き込みが重ならないよう、1 件ずつ処理する。
   let options = web.ServeOptions { limit: 1, .. }
-  let Some(endpoint) = collector else {
-    let _ = await web.serve_until_signal(listener, reply, options, 5000)?
-    return Ok(())
-  }
-  let exporter = await observe.Exporter.new(observe.ExporterOptions { endpoint, .. }, seen.tracer, seen.registry)?
-  // 最後のリクエストに応答してから、残りのスパンとメトリクスを送る。
   let serve = async fn() -> Result[Unit, String] effects { Async, Network, Clock, Random, Database, Console, FileSystem, Process } {
-    let served = await web.serve_until_signal(listener, reply, options, 5000)
-    await exporter.stop()?
-    let _ = served?
+    let _ = await web.serve_until_signal(listener, reply, options, 5000)?
     Ok(())
   }
-  for result in await Task.join(serve(), observe.run_exporter(exporter, 5000, report)) { result? }
-  Ok(())
+  let export = async fn() -> Result[Unit, String] effects { Async, Network, Clock, Random, Database, Console, FileSystem, Process } {
+    let Some(endpoint) = collector else {
+      return await serve()
+    }
+    let exporter = await observe.Exporter.new(observe.ExporterOptions { endpoint, .. }, seen.tracer, seen.registry)?
+    // 最後のリクエストに応答してから、残りのスパンとメトリクスを送る。
+    let flush = async fn() -> Result[Unit, String] effects { Async, Network, Clock, Random, Database, Console, FileSystem, Process } {
+      let served = await serve()
+      await exporter.stop()?
+      served
+    }
+    for result in await Task.join(flush(), observe.run_exporter(exporter, 5000, report)) { result? }
+    Ok(())
+  }
+  // サーバーが止まると、select が残りのワーカーも止める。途中のジョブは次の起動後にやり直す。
+  let with_notices = async fn() -> Result[Unit, String] effects { Async, Network, Clock, Random, Database, Console, FileSystem, Process } {
+    match notify {
+      Some(to) => (await Task.select(export(), notices.deliver(to))).1,
+      None => await export(),
+    }
+  }
+  match store {
+    Some(bucket) => (await Task.select(with_notices(), photos.clean(bucket))).1,
+    None => await with_notices(),
+  }
 }

@@ -18,12 +18,31 @@ pub struct Booking {
   pub status: String,
 }
 
+pub struct Room {
+  pub name: String,
+  /// 期限付きの表示用 URL。写真がなければ空文字。
+  pub photo: String,
+  /// この利用者が写真を変更できるか。
+  pub editable: Bool,
+}
+
+pub struct PhotoType { pub content_type: String }
+
+pub struct PhotoUpload {
+  pub key: String,
+  pub url: String,
+}
+
+pub struct PhotoKey { pub key: String }
+
 pub struct Problem { pub message: String }
+
+fn room() -> kensa.Schema { kensa.Schema.Text([kensa.OneOf(["Sora", "Mori", "Umi"])]) }
 
 fn fields() -> Array[kensa.Field] {
   [
     kensa.field("title", kensa.Schema.Text([kensa.MinLength(1), kensa.MaxLength(60)])),
-    kensa.field("room", kensa.Schema.Text([kensa.OneOf(["Sora", "Mori", "Umi"])])),
+    kensa.field("room", room()),
     kensa.field("day", kensa.Schema.Text([kensa.MinLength(10), kensa.MaxLength(10)])),
     kensa.field("hour", kensa.Schema.Integer([kensa.Minimum(9), kensa.Maximum(18)])),
   ]
@@ -32,19 +51,26 @@ fn fields() -> Array[kensa.Field] {
 /// 入力検証と API 仕様書で同じ項目を使う。
 pub fn draft() -> kensa.Schema { kensa.Schema.Record(fields(), []) }
 
-fn operation(id: String, method: keiyaku.Method, path: String, input: Bool) -> keiyaku.Operation {
+/// ブラウザーで表示でき、スクリプトを含められない画像だけを受け付ける。
+pub fn photo_type() -> kensa.Schema {
+  kensa.Schema.Record([
+    kensa.field("content_type", kensa.Schema.Text([kensa.OneOf(["image/jpeg", "image/png", "image/webp"])])),
+  ], [])
+}
+
+pub fn photo_key() -> kensa.Schema {
+  kensa.Schema.Record([kensa.field("key", kensa.Schema.Text([kensa.MinLength(1), kensa.MaxLength(100)]))], [])
+}
+
+fn operation(id: String, method: keiyaku.Method, path: String, body: Option[String], model: String) -> keiyaku.Operation {
   let params = if path.contains("{id}") {
     [kensa.field("id", kensa.Schema.Integer([kensa.Minimum(1)]))]
-  } else { [] }
-  let model = if method == keiyaku.Get { "Bookings" } else { "Changed" }
+  } else if path.contains("{room}") { [kensa.field("room", room())] } else { [] }
   let mut responses = [keiyaku.Response { status: 200, description: "OK", model }]
-  for code in [400, 401, 403, 404, 409, 422, 500] {
+  for code in [400, 401, 403, 404, 409, 422, 500, 502, 503] {
     responses = responses.push(keiyaku.Response { status: code, description: "Request failed", model: "Problem" })
   }
-  keiyaku.Operation {
-    id, method, path, path_params: params, responses,
-    body: if input { Some("Draft") } else { None }, ..
-  }
+  keiyaku.Operation { id, method, path, path_params: params, responses, body, .. }
 }
 
 /// 予約のルートと生成する SDK の契約を返す。
@@ -55,23 +81,34 @@ pub fn api() -> keiyaku.Api {
     kensa.field("owner", text),
     kensa.field("status", kensa.Schema.Text([kensa.OneOf(["pending", "approved", "rejected"])])),
   ]), [])
+  let photo = kensa.Schema.Record([
+    kensa.field("name", room()), kensa.field("photo", text), kensa.field("editable", kensa.Schema.Flag),
+  ], [])
   let root = "/api/bookings"
   let item = root + "/{id}"
+  let rooms = "/api/rooms"
   keiyaku.Api {
     title: "Hare Rooms", version: "1.0.0",
     models: [
       keiyaku.Model { name: "Draft", schema: draft() },
       keiyaku.Model { name: "Bookings", schema: kensa.Schema.Items(row) },
+      keiyaku.Model { name: "Rooms", schema: kensa.Schema.Items(photo) },
+      keiyaku.Model { name: "PhotoType", schema: photo_type() },
+      keiyaku.Model { name: "PhotoUpload", schema: kensa.Schema.Record([kensa.field("key", text), kensa.field("url", text)], []) },
+      keiyaku.Model { name: "PhotoKey", schema: photo_key() },
       keiyaku.Model { name: "Changed", schema: kensa.Schema.Flag },
       keiyaku.Model { name: "Problem", schema: kensa.Schema.Record([kensa.field("message", text)], []) },
     ],
     operations: [
-      operation("listBookings", keiyaku.Get, root, false),
-      operation("createBooking", keiyaku.Post, root, true),
-      operation("editBooking", keiyaku.Put, item, true),
-      operation("removeBooking", keiyaku.Delete, item, false),
-      operation("approve", keiyaku.Post, item + "/approve", false),
-      operation("reject", keiyaku.Post, item + "/reject", false),
+      operation("listBookings", keiyaku.Get, root, None, "Bookings"),
+      operation("createBooking", keiyaku.Post, root, Some("Draft"), "Changed"),
+      operation("editBooking", keiyaku.Put, item, Some("Draft"), "Changed"),
+      operation("removeBooking", keiyaku.Delete, item, None, "Changed"),
+      operation("approve", keiyaku.Post, item + "/approve", None, "Changed"),
+      operation("reject", keiyaku.Post, item + "/reject", None, "Changed"),
+      operation("listRooms", keiyaku.Get, rooms, None, "Rooms"),
+      operation("startPhoto", keiyaku.Post, rooms + "/{room}/photo", Some("PhotoType"), "PhotoUpload"),
+      operation("savePhoto", keiyaku.Put, rooms + "/{room}/photo", Some("PhotoKey"), "Changed"),
     ],
   }
 }

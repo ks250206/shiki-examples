@@ -1,7 +1,8 @@
 {
   "body_limit": 524288,
   "listen": ["127.0.0.1:4173"],
-  "network": ["127.0.0.1:4318"],
+  "network": ["127.0.0.1:4318", "127.0.0.1:4190", "127.0.0.1:9000"],
+  "environment": ["S3_ACCESS_KEY", "S3_SECRET_KEY", "S3_BUCKET", "S3_REGION"],
   "signals": ["interrupt", "terminate"],
   "random": true,
   "files": { "root": "dist", "allow": ["read"] },
@@ -15,12 +16,20 @@
         "create": "INSERT INTO bookings(title,room,day,hour,owner) VALUES(?1,?2,?3,?4,?5)",
         "edit": "UPDATE bookings SET title=?1, room=?2, day=?3, hour=?4, status='pending' WHERE id=?5 AND owner=?6",
         "remove": "DELETE FROM bookings WHERE id=?1 AND owner=?2",
-        "review": "UPDATE bookings SET status=?1 WHERE id=?2 AND status='pending'",
+        "review": "UPDATE bookings SET status=?1 WHERE id=?2 AND status='pending' RETURNING id,title,room,day,hour,owner,status",
+        "photos": "SELECT room, object_key FROM room_photos WHERE rowid > ?1",
+        "photo_set": "INSERT INTO room_photos(room, object_key) VALUES(?1, ?2) ON CONFLICT(room) DO UPDATE SET object_key = excluded.object_key",
         "sekisho_put": "INSERT INTO sekisho_sessions(digest, issuer, subject, permissions, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         "sekisho_find": "SELECT issuer, subject, permissions FROM sekisho_sessions WHERE digest = ?1 AND expires_at > ?2",
         "sekisho_revoke": "DELETE FROM sekisho_sessions WHERE digest = ?1",
         "sekisho_revoke_user": "DELETE FROM sekisho_sessions WHERE issuer = ?1 AND subject = ?2",
-        "sekisho_purge": "DELETE FROM sekisho_sessions WHERE expires_at <= ?1"
+        "sekisho_purge": "DELETE FROM sekisho_sessions WHERE expires_at <= ?1",
+        "tehai_push": "INSERT INTO tehai_jobs(queue, payload, dedup_key, state, attempt, max_attempts, claim, due_at, created_at, updated_at) VALUES (?1, ?2, ?3, 'ready', 0, ?4, 0, ?5, ?6, ?6) ON CONFLICT DO NOTHING RETURNING id",
+        "tehai_take": "UPDATE tehai_jobs SET state = 'running', attempt = attempt + 1, claim = claim + 1, due_at = ?3, updated_at = ?2 WHERE id = (SELECT id FROM tehai_jobs WHERE queue = ?1 AND state IN ('ready', 'running') AND due_at <= ?2 ORDER BY due_at, id LIMIT 1) RETURNING id, queue, payload, attempt, max_attempts, claim",
+        "tehai_finish": "UPDATE tehai_jobs SET state = 'done', last_error = NULL, updated_at = ?3 WHERE id = ?1 AND claim = ?2 AND state IN ('running', 'done')",
+        "tehai_again": "UPDATE tehai_jobs SET state = 'ready', due_at = ?3, last_error = ?4, updated_at = ?5 WHERE id = ?1 AND claim = ?2 AND state = 'running'",
+        "tehai_bury": "UPDATE tehai_jobs SET state = 'failed', last_error = ?3, updated_at = ?4 WHERE id = ?1 AND claim = ?2 AND state = 'running'",
+        "tehai_purge": "DELETE FROM tehai_jobs WHERE queue = ?1 AND state = 'done' AND updated_at < ?2"
       }
     }
   }

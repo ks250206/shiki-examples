@@ -23,6 +23,31 @@ CREATE TABLE IF NOT EXISTS sekisho_sessions(
 CREATE INDEX IF NOT EXISTS sekisho_sessions_expiry ON sekisho_sessions(expires_at);
 CREATE INDEX IF NOT EXISTS sekisho_sessions_user ON sekisho_sessions(issuer, subject);
 
+-- The object key of each room's photo. The files are in the object storage.
+CREATE TABLE IF NOT EXISTS room_photos(
+  room TEXT NOT NULL PRIMARY KEY CHECK (room IN ('Sora','Mori','Umi')),
+  object_key TEXT NOT NULL
+);
+
+-- Same definition as tehai.sqlite_schema(). Notices and unused photos wait here.
+CREATE TABLE IF NOT EXISTS tehai_jobs(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  queue TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  dedup_key TEXT,
+  state TEXT NOT NULL CHECK (state IN ('ready', 'running', 'done', 'failed')),
+  attempt BIGINT NOT NULL,
+  max_attempts BIGINT NOT NULL,
+  claim BIGINT NOT NULL,
+  due_at BIGINT NOT NULL,
+  last_error TEXT,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tehai_jobs_due ON tehai_jobs(queue, due_at, id) WHERE state IN ('ready', 'running');
+CREATE INDEX IF NOT EXISTS tehai_jobs_state ON tehai_jobs(queue, state, id);
+CREATE UNIQUE INDEX IF NOT EXISTS tehai_jobs_key ON tehai_jobs(queue, dedup_key) WHERE state IN ('ready', 'running');
+
 -- Only seed a new database. Deleting all bookings must stay effective after a restart.
 WITH sample(title,room,offset,hour,owner,status) AS (VALUES
   ('プロダクト定例','Sora',0,9,'member','approved'),

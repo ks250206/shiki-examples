@@ -1,0 +1,20 @@
+import rooms_api.photos
+
+const NAME: String = "0123456789abcdef0123456789abcdef"
+
+@test fn issued_key_is_accepted_until_the_deadline() {
+  let key = "rooms/Sora/1000-" + NAME
+  assert photos.acceptable(key, "Sora", 1000)
+  assert photos.acceptable(key, "Sora", 601000)
+  assert !photos.acceptable(key, "Sora", 601001)
+}
+
+@test fn key_of_another_room_is_rejected() {
+  assert !photos.acceptable("rooms/Mori/1000-" + NAME, "Sora", 1000)
+}
+
+@test fn key_that_was_not_issued_is_rejected() {
+  assert !photos.acceptable("rooms/Sora/2000-" + NAME, "Sora", 1000)
+  assert !photos.acceptable("rooms/Sora/1000-../secret", "Sora", 1000)
+  assert !photos.acceptable("rooms/Sora/" + NAME, "Sora", 1000)
+}
