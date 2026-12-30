@@ -1,60 +1,95 @@
 import std.db
+import std.email
 import std.http
-import std.url
-import std.web
-import contract.{Booking}
-import tehai
+import contract.{Booking, Notice, NoticeId, Notices, notice_id}
+import hikyaku
+import kensa
+import replies.{fault, json, problem}
 
 const KEEP_MS: Int = 604800000
+const PAGE: Int = 20
 
-struct Notice {
-  id: String,
-  event: String,
-  booking: Booking,
+fn outbox() -> Result[hikyaku.Outbox, String] { hikyaku.outbox("rooms") }
+
+fn mail(user: String) -> String {
+  if user == "admin" { "naoto.sato@example.com" } else { "hana.aoki@example.com" }
 }
 
-fn queue() -> Result[tehai.Queue, String] { tehai.queue("rooms", "notices") }
+pub fn describe(booking: Booking) -> hikyaku.Notice {
+  let title = if booking.status == "approved" { "予約が承認されました" } else { "予約が却下されました" }
+  let hours = booking.hour.to_string() + ":00 – " + (booking.hour + 1).to_string() + ":00"
+  let body = "「" + booking.title + "」 " + booking.room + "、" + booking.day + " " + hours
+  hikyaku.notice("booking." + booking.status, title, body).about("booking-" + booking.id.to_string())
+}
 
-/// 承認・却下と同じトランザクションで、お知らせの送信を予約する。
+/// 承認・却下と同じトランザクションで、予約した人へのお知らせを登録する。
 pub async fn enqueue(tx: DbTransaction, booking: Booking) -> Result[Unit, db.DbError] effects { Async, Clock, Database } {
-  let notices = queue().map_err(db.classify)?
-  let payload = Json.encode(booking).map_err(db.classify)?
-  // 受信側が止まっていても、およそ 6 分から 9 分は再試行する。
-  let _ = await notices.push_in(tx, tehai.job(payload).attempts(10))?
+  let notice = describe(booking).with_data(Json.encode(booking).map_err(db.classify)?)
+  let to = [
+    hikyaku.Destination.Inbox(booking.owner),
+    hikyaku.Destination.Email(mail(booking.owner)),
+    hikyaku.Destination.Webhook("office"),
+  ]
+  let box = outbox().map_err(db.classify)?
+  let _ = await box.send_in(tx, notice, to)?
   Ok(())
 }
 
-pub struct Target {
-  address: String,
-  path: String,
+async fn load(user: String) -> Result[Notices, db.DbError] effects { Async, Database } {
+  let box = outbox().map_err(db.classify)?
+  let mut items: Array[Notice] = []
+  for item in await box.inbox(user, None, PAGE)? {
+    items = items.push(Notice { id: item.id, title: item.title, body: item.body, at: item.created_at, unread: item.read_at.is_none() })
+  }
+  Ok(Notices { unread: await box.unread(user)?, items })
 }
 
-/// 例: `http://127.0.0.1:4190/`。接続先はポリシーの `network` でも許可する。
-pub fn target(address: String) -> Result[Target, String] {
-  let at = url.parse(address)?
-  if at.scheme != "http" || at.userinfo.is_some() || at.query.is_some() || at.fragment.is_some() {
-    return Err("お知らせの送信先は http://127.0.0.1:4190/ の形で指定してください。")
+/// ログイン中の利用者に届いた、新しい順の 20 件と未読の件数。
+pub async fn list(user: String) -> http.Response effects { Async, Database } {
+  match await load(user) {
+    Ok(page) => json(Json.encode(page)),
+    Err(err) => fault(err),
   }
-  Ok(Target { address: at.host + ":" + at.port.unwrap_or(80).to_string(), path: at.path })
 }
 
-/// 同じお知らせが 2 回届くことがあるので、受信側で重複を見分けられる番号を付ける。
-async fn send(to: Target, job: tehai.Job) -> Result[Unit, String] effects { Async, Network } {
-  let booking: Booking = Json.decode[Booking](job.payload)?
-  let id = "hare-rooms-" + job.id.to_string()
-  let body = Json.encode(Notice { id, event: "booking." + booking.status, booking })?
-  let req = http.post(to.path).with_json_body(body)?.with_header("idempotency-key", id)
-  let reply = await web.request(to.address, req)?
-  if reply.status < 200 || reply.status > 299 {
-    return Err("お知らせの受信側が " + reply.status.to_string() + " を返しました。")
+async fn mark(user: String, id: Int) -> Result[Int, db.DbError] effects { Async, Clock, Database } {
+  let box = outbox().map_err(db.classify)?
+  await box.read_through(user, id)
+}
+
+/// 画面に出した一番新しいお知らせまでを既読にする。その後に届いた分は未読のまま残る。
+pub async fn read(user: String, req: http.Request) -> http.Response effects { Async, Clock, Database } {
+  let input: NoticeId = match kensa.from_json[NoticeId](notice_id(), req.json_body().unwrap_or("")).ok() {
+    Some(value) => value,
+    None => return problem(422, "お知らせを確認できません。"),
   }
+  match await mark(user, input.id) {
+    Ok(_) => json(Ok("true")),
+    Err(err) => fault(err),
+  }
+}
+
+/// メールの送信元は、ポリシーの `smtp` でも許可する。どちらの送信先もなければ None を返す。
+pub async fn courier(webhook: Option[String], mail_server: Option[String]) -> Result[Option[hikyaku.Courier], String] effects { Async, Environment } {
+  let mut sender = hikyaku.courier(outbox()?)
+  if let Some(url) = webhook {
+    let secret = await Env.get("NOTIFY_SECRET")?.ok_or("環境変数 NOTIFY_SECRET に Webhook の秘密鍵を指定してください。")?
+    sender = sender.with_webhook("office", url, secret)?
+  }
+  if let Some(address) = mail_server {
+    sender = sender.with_email(email.smtp_server("localhost", address), email.address("Hare Rooms", "rooms@example.com")?)
+  }
+  Ok(if webhook.is_some() || mail_server.is_some() { Some(sender) } else { None })
+}
+
+/// 送信と既読から 1 週間たったお知らせを消す。未読と、送信に失敗したものは残る。
+pub async fn tidy() -> Result[Unit, String] effects { Async, Clock, Database } {
+  let box = outbox()?
+  let _ = (await box.purge(KEEP_MS)).map_err(db.describe)?
   Ok(())
 }
 
 /// 止めるまで送信を続ける。送信中に止めたお知らせは、次の起動後に送り直す。
-pub async fn deliver(to: Target) -> Result[Unit, String] effects { Async, Clock, Database, Network } {
-  let notices = queue()?
-  let _ = (await notices.purge(KEEP_MS)).map_err(db.describe)?
-  let handler = async fn(job: tehai.Job) -> Result[Unit, String] effects { Async, Network } { await send(to, job) }
-  (await tehai.run(tehai.worker(notices, 5000)?, 1000, handler)).map_err(db.describe)
+pub async fn deliver(sender: hikyaku.Courier) -> Result[Unit, String] effects { Async, Clock, Database, Network } {
+  (await sender.run(1000)).map_err(db.describe)
 }

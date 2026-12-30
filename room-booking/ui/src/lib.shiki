@@ -17,8 +17,18 @@ pub struct Place {
   pub editable: Bool,
 }
 
+pub struct Notice {
+  pub id: Int,
+  pub title: String,
+  pub body: String,
+  pub date: String,
+  pub unread: Bool,
+}
+
 pub struct Model {
   pub user: String,
+  pub unread: Int,
+  pub notices: Array[Notice],
   pub today: String,
   pub summary: String,
   pub query: String,
@@ -63,21 +73,28 @@ fn state_label(status: String) -> String {
 
 fn badge(status: String) -> Node { span("badge " + status, state_label(status)) }
 
+fn bell(unread: Int) -> Node {
+  let label = if unread == 0 { "お知らせ" } else { "お知らせ（未読 " + unread.to_string() + " 件）" }
+  let count = if unread == 0 { [] } else { [span("count", if unread > 99 { "99+" } else { unread.to_string() })] }
+  el("button", [span("bell-icon", "")].concat(count))
+    .attr("class", "bell").attr("type", "button").attr("aria-label", label).on("click", "notices")
+}
+
 fn navigation(m: Model) -> Node {
   let logo = box("logo", [span("mark", ""), text("Hare Rooms")])
   let account = if m.user.is_empty() {
-    button("login", "ログイン", "login")
+    [button("login", "ログイン", "login")]
   } else {
-    el("button", [
+    [bell(m.unread), el("button", [
       span("avatar " + m.user, if m.user == "member" { "青" } else { "佐" }),
       span("name", person(m.user)), span("chevron", ""),
-    ]).attr("class", "account").attr("aria-label", "アカウント").on("click", "login")
+    ]).attr("class", "account").attr("aria-label", "アカウント").on("click", "login")]
   }
   let tabs = box("tabs", [
     button(if m.mine { "" } else { "active" }, "予約一覧", "all"),
     button(if m.mine { "active" } else { "" }, "自分の予約", "mine"),
   ])
-  el("header", [box("wrap nav", [logo, tabs, account])])
+  el("header", [box("wrap nav", [logo, tabs, box("session", account)])])
 }
 
 fn hero(m: Model) -> Node {
@@ -204,9 +221,22 @@ fn detail(m: Model) -> Array[Node] {
   items
 }
 
+fn notice(n: Notice) -> Node {
+  let title = if n.unread { [span("fresh", "未読"), text(n.title)] } else { [text(n.title)] }
+  el("li", [el("strong", title), el("p", [text(n.body)]), span("at", n.date)])
+}
+
+fn inbox(m: Model) -> Array[Node] {
+  if m.notices.is_empty() {
+    return [text("お知らせはありません。予約が承認または却下されると、ここに届きます。")]
+  }
+  [el("ul", keyed(m.notices, fn(n: Notice) { n.id.to_string() }, notice)).attr("class", "notices")]
+}
+
 fn modal(m: Model) -> Node {
   let (title, content) = match m.modal {
     "account" => (if m.user.is_empty() { "ログイン" } else { "アカウント" }, account(m)),
+    "notices" => ("お知らせ", inbox(m)),
     "new" => ("新規予約", [editor(m)]),
     "edit" => ("予約の編集", [editor(m)]),
     "confirm" => ("予約を削除", [text("「" + m.title + "」を削除しますか？"), button("danger", "削除する", "remove")]),

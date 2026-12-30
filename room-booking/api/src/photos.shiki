@@ -5,7 +5,7 @@ import std.http
 import contract.{Room, PhotoType, PhotoUpload, PhotoKey, photo_type, photo_key}
 import kensa
 import kura
-import reservations.{problem, fault}
+import replies.{problem, fault, json}
 import tehai
 
 pub const LIMIT: Int = 5242880
@@ -35,13 +35,6 @@ pub async fn storage(endpoint: String) -> Result[kura.Bucket, String] effects { 
 async fn saved() -> Result[Array[Photo], db.DbError] effects { Async, Database } {
   let rows: Result[Array[Photo], String] = await Db.query("rooms", "photos", 0)
   db.check(rows)
-}
-
-fn json(text: Result[String, String]) -> http.Response {
-  match text {
-    Ok(body) => http.json(200, body).unwrap_or(http.empty(500)),
-    Err(_) => problem(500, "応答を作成できません。"),
-  }
 }
 
 /// 写真の表示用 URL は 10 分で切れる。

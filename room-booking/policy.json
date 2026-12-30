@@ -1,8 +1,9 @@
 {
   "body_limit": 524288,
   "listen": ["127.0.0.1:4173"],
-  "network": ["127.0.0.1:4318", "127.0.0.1:4190", "127.0.0.1:9000"],
-  "environment": ["S3_ACCESS_KEY", "S3_SECRET_KEY", "S3_BUCKET", "S3_REGION"],
+  "network": ["127.0.0.1:4318", "127.0.0.1:4190", "127.0.0.1:4125", "127.0.0.1:9000"],
+  "environment": ["S3_ACCESS_KEY", "S3_SECRET_KEY", "S3_BUCKET", "S3_REGION", "NOTIFY_SECRET"],
+  "smtp": [{ "name": "localhost", "address": "127.0.0.1:4125", "security": "none", "senders": ["rooms@example.com"] }],
   "signals": ["interrupt", "terminate"],
   "random": true,
   "files": { "root": "dist", "allow": ["read"] },
@@ -29,7 +30,14 @@
         "tehai_finish": "UPDATE tehai_jobs SET state = 'done', last_error = NULL, updated_at = ?3 WHERE id = ?1 AND claim = ?2 AND state IN ('running', 'done')",
         "tehai_again": "UPDATE tehai_jobs SET state = 'ready', due_at = ?3, last_error = ?4, updated_at = ?5 WHERE id = ?1 AND claim = ?2 AND state = 'running'",
         "tehai_bury": "UPDATE tehai_jobs SET state = 'failed', last_error = ?3, updated_at = ?4 WHERE id = ?1 AND claim = ?2 AND state = 'running'",
-        "tehai_purge": "DELETE FROM tehai_jobs WHERE queue = ?1 AND state = 'done' AND updated_at < ?2"
+        "tehai_purge": "DELETE FROM tehai_jobs WHERE queue = ?1 AND state = 'done' AND updated_at < ?2",
+        "hikyaku_add": "INSERT INTO hikyaku_deliveries(job_id, channel, address, kind, about, title, body, data, attempts, created_at, sent_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10) RETURNING id",
+        "hikyaku_load": "SELECT id, address, kind, title, body, data, created_at FROM hikyaku_deliveries WHERE job_id = ?1 AND sent_at IS NULL",
+        "hikyaku_sent": "UPDATE hikyaku_deliveries SET sent_at = ?2, attempts = ?3 WHERE id = ?1",
+        "hikyaku_inbox": "SELECT id, kind, about, title, body, data, created_at, read_at FROM hikyaku_deliveries WHERE channel = 'inbox' AND address = ?1 AND id < ?2 ORDER BY id DESC LIMIT ?3",
+        "hikyaku_unread": "SELECT count(*) AS items FROM hikyaku_deliveries WHERE channel = 'inbox' AND address = ?1 AND read_at IS NULL",
+        "hikyaku_read_through": "UPDATE hikyaku_deliveries SET read_at = ?3 WHERE channel = 'inbox' AND address = ?1 AND id <= ?2 AND read_at IS NULL",
+        "hikyaku_purge": "DELETE FROM hikyaku_deliveries WHERE sent_at < ?1 AND (channel <> 'inbox' OR read_at < ?1)"
       }
     }
   }

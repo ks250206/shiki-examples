@@ -11,7 +11,7 @@ const today = date.toLocaleDateString("sv-SE", jst);
 const blank = { id: "", title: "", room: "Sora", day: today, hour: "10", owner: "", status: "" };
 const filters = { query: "", filter: "", room_filter: "", page: 1, mine: false };
 const store = signal({
-  ...blank, ...filters, all: [], rooms: [], user: "", busy: true, modal: "", message: "", error: "",
+  ...blank, ...filters, all: [], rooms: [], notices: [], unread: 0, user: "", busy: true, modal: "", message: "", error: "",
   today: date.toLocaleDateString("ja-JP", { ...jst, dateStyle: "full" }),
 });
 const update = patch => store.set({ ...store.get(), ...patch });
@@ -46,13 +46,30 @@ function photo(room) {
   return room;
 }
 
+const stamp = new Intl.DateTimeFormat("ja-JP", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", ...jst });
+async function loadNotices(user) {
+  if (!user) return { notices: [], unread: 0 };
+  const list = await api.listNotices(base);
+  if (!list.ok) throw new Error(list.error.message);
+  return { notices: list.data.items.map(item => ({ ...item, date: stamp.format(item.at) })), unread: list.data.unread };
+}
+
+// Notices arrive while the page is open. Leave the list alone while it is read.
+setInterval(async () => {
+  const { user, busy, modal } = store.get();
+  if (!user || busy || modal === "notices" || document.hidden) return;
+  const found = await loadNotices(user).catch(() => null);
+  const now = store.get();
+  if (found && now.user === user && !now.busy && now.modal !== "notices") update(found);
+}, 30_000);
+
 async function refresh() {
   const [list, rooms, me] = await Promise.all([api.listBookings(base), api.listRooms(base), fetch("/api/me")]);
   if (!list.ok) throw new Error(list.error.message);
   if (!rooms.ok) throw new Error(rooms.error.message);
   if (!me.ok && me.status !== 401) throw new Error("利用者を確認できません。");
   const user = me.ok ? await me.text() : "";
-  update({ all: list.data, rooms: rooms.data.map(photo), user, mine: user !== "" && store.get().mine });
+  update({ ...await loadNotices(user), all: list.data, rooms: rooms.data.map(photo), user, mine: user !== "" && store.get().mine });
 }
 
 let timer;
@@ -136,6 +153,13 @@ async function dispatch(action, value, key, event) {
   try {
     if (file) {
       await upload(key, file);
+    } else if (action === "notices") {
+      show("notices");
+      if (m.unread) {
+        const read = await api.readNotices(base, { id: m.notices[0].id });
+        if (!read.ok) throw new Error(read.error.message);
+        update({ unread: 0 });
+      }
     } else if (["member", "admin", "logout"].includes(action)) {
       const path = action === "logout" ? "/api/logout" : "/api/login/" + action;
       const res = await fetch(path, { method: "POST" });

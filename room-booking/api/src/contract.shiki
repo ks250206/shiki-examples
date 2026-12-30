@@ -35,6 +35,23 @@ pub struct PhotoUpload {
 
 pub struct PhotoKey { pub key: String }
 
+pub struct Notice {
+  pub id: Int,
+  pub title: String,
+  pub body: String,
+  /// 登録した時刻。Unix 時間のミリ秒。
+  pub at: Int,
+  pub unread: Bool,
+}
+
+pub struct Notices {
+  /// `items` に入りきらない分も含む。
+  pub unread: Int,
+  pub items: Array[Notice],
+}
+
+pub struct NoticeId { pub id: Int }
+
 pub struct Problem { pub message: String }
 
 fn room() -> kensa.Schema { kensa.Schema.Text([kensa.OneOf(["Sora", "Mori", "Umi"])]) }
@@ -62,6 +79,10 @@ pub fn photo_key() -> kensa.Schema {
   kensa.Schema.Record([kensa.field("key", kensa.Schema.Text([kensa.MinLength(1), kensa.MaxLength(100)]))], [])
 }
 
+pub fn notice_id() -> kensa.Schema {
+  kensa.Schema.Record([kensa.field("id", kensa.Schema.Integer([kensa.Minimum(1)]))], [])
+}
+
 fn operation(id: String, method: keiyaku.Method, path: String, body: Option[String], model: String) -> keiyaku.Operation {
   let params = if path.contains("{id}") {
     [kensa.field("id", kensa.Schema.Integer([kensa.Minimum(1)]))]
@@ -84,9 +105,15 @@ pub fn api() -> keiyaku.Api {
   let photo = kensa.Schema.Record([
     kensa.field("name", room()), kensa.field("photo", text), kensa.field("editable", kensa.Schema.Flag),
   ], [])
+  let count = kensa.Schema.Integer([kensa.Minimum(0)])
+  let notice = kensa.Schema.Record([
+    kensa.field("id", kensa.Schema.Integer([kensa.Minimum(1)])), kensa.field("title", text), kensa.field("body", text),
+    kensa.field("at", count), kensa.field("unread", kensa.Schema.Flag),
+  ], [])
   let root = "/api/bookings"
   let item = root + "/{id}"
   let rooms = "/api/rooms"
+  let notices = "/api/notices"
   keiyaku.Api {
     title: "Hare Rooms", version: "1.0.0",
     models: [
@@ -96,6 +123,8 @@ pub fn api() -> keiyaku.Api {
       keiyaku.Model { name: "PhotoType", schema: photo_type() },
       keiyaku.Model { name: "PhotoUpload", schema: kensa.Schema.Record([kensa.field("key", text), kensa.field("url", text)], []) },
       keiyaku.Model { name: "PhotoKey", schema: photo_key() },
+      keiyaku.Model { name: "Notices", schema: kensa.Schema.Record([kensa.field("unread", count), kensa.field("items", kensa.Schema.Items(notice))], []) },
+      keiyaku.Model { name: "NoticeId", schema: notice_id() },
       keiyaku.Model { name: "Changed", schema: kensa.Schema.Flag },
       keiyaku.Model { name: "Problem", schema: kensa.Schema.Record([kensa.field("message", text)], []) },
     ],
@@ -109,6 +138,8 @@ pub fn api() -> keiyaku.Api {
       operation("listRooms", keiyaku.Get, rooms, None, "Rooms"),
       operation("startPhoto", keiyaku.Post, rooms + "/{room}/photo", Some("PhotoType"), "PhotoUpload"),
       operation("savePhoto", keiyaku.Put, rooms + "/{room}/photo", Some("PhotoKey"), "Changed"),
+      operation("listNotices", keiyaku.Get, notices, None, "Notices"),
+      operation("readNotices", keiyaku.Post, notices + "/read", Some("NoticeId"), "Changed"),
     ],
   }
 }
