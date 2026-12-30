@@ -6,4 +6,3 @@ edition = "2026"
 [dependencies]
 miyabi = { git = "https://github.com/ks250206/miyabi.git", rev = "851ef7d21de4f866ae5eb5a372430c74391370c4" }
 iroha = { git = "https://github.com/ks250206/iroha.git", rev = "772193770485fdf149cf3bd46af793498c9b770d" }
-shared = { path = "../shared" }

@@ -6,13 +6,12 @@
       "name": "rooms_ui",
       "version": "0.1.0",
       "source": "root",
-      "sha256": "bc5db721c927eb0f26a7a96703069d11ced39ee7a4462423e82a0f9fc68647bd",
+      "sha256": "09cf97d6d68efb112a2ce682027c27b465f2d2e4538e2c051d60ad753ea73921",
       "license": null,
       "effects": [],
       "dependencies": {
         "iroha": 1,
-        "miyabi": 2,
-        "shared": 3
+        "miyabi": 2
       }
     },
     {
@@ -36,15 +35,6 @@
       "git": "https://github.com/ks250206/miyabi.git",
       "rev": "851ef7d21de4f866ae5eb5a372430c74391370c4",
       "license": "MIT",
-      "effects": [],
-      "dependencies": {}
-    },
-    {
-      "name": "shared",
-      "version": "0.1.0",
-      "source": "path",
-      "sha256": "28280f30275e611f739a4f3a77ab159bd258ba2753575e4e16cae5cfa0d543c9",
-      "license": null,
       "effects": [],
       "dependencies": {}
     }

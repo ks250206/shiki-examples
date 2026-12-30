@@ -2,7 +2,7 @@ import miyabi.{Node, el, text, keyed}
 import calendar
 import iroha
 import model.{Model, Place, matches, page_size, pages}
-import shared.{Booking, Notice}
+import api.{Booking, Notice}
 
 fn box(style: String, children: Array[Node]) -> Node {
   el("div", children).attr("class", style)

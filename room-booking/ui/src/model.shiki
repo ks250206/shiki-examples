@@ -1,4 +1,4 @@
-import shared.{Booking, Draft, Notice, Room}
+import api.{Booking, Draft, Notice, Room}
 
 pub struct Place {
   pub room: Room,

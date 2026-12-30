@@ -1,0 +1,21 @@
+import kensa
+import rooms_api.contract.{Booking, Notice, Notices, PhotoUpload, Problem, Room, api}
+
+/// サーバーが返す値を、画面側のコードの元になる契約で読み直す。
+fn sent[T: Codec](model: String, value: T) -> Result[T, String] {
+  let found = api().models.iter().filter(fn(m) { m.name == model }).collect()
+  kensa.from_json[T](found[0].schema, Json.encode(value)?).map_err(fn(_) { model })
+}
+
+@test fn responses_match_the_contract() {
+  let booking = Booking { id: 1, title: "朝会", room: "Sora", day: "2026-12-31", hour: 9, owner: "member", status: "pending" }
+  assert sent("Booking", booking) == Ok(booking)
+  let room = Room { name: "Sora", photo: "", editable: false }
+  assert sent("Room", room) == Ok(room)
+  let notices = Notices { unread: 1, items: [Notice { id: 1, title: "承認", body: "", at: 0, unread: true }] }
+  assert sent("Notices", notices) == Ok(notices)
+  let upload = PhotoUpload { key: "a", url: "b" }
+  assert sent("PhotoUpload", upload) == Ok(upload)
+  let problem = Problem { message: "a" }
+  assert sent("Problem", problem) == Ok(problem)
+}
