@@ -6,7 +6,7 @@
       "name": "rooms_api",
       "version": "0.1.0",
       "source": "root",
-      "sha256": "8980ea911e6ef0289727866dd0355117a42c137d38bb3682dd271fc864e3dd6d",
+      "sha256": "1041885fe57f411b0209b478a54e80e88e67c7ee38a96539a7906742aa7ea0f2",
       "license": null,
       "effects": [],
       "dependencies": {
@@ -117,11 +117,11 @@
     },
     {
       "name": "shazo",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "source": "git",
-      "sha256": "0c1fa8355753c5e0a167080ac8ee0868b76d60892c9b8e2459c45bab48372cf6",
+      "sha256": "c62a4c257ad402fd19a9a4d0f33186853b14066717f54c95371adf1723c851af",
       "git": "https://github.com/ks250206/shazo.git",
-      "rev": "cf1b228b30c114cda4504551a7543cdf33f97abf",
+      "rev": "054fafabeddf2ee058605e733efaf339f983ddaa",
       "license": "MIT",
       "effects": [
         "Async",
