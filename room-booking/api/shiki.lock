@@ -6,15 +6,17 @@
       "name": "rooms_api",
       "version": "0.1.0",
       "source": "root",
-      "sha256": "8082e2a5bf5c7d9fbb7fee2d46950e3ff74e889ff13ce39af446d02119fe7569",
+      "sha256": "60a00a44a244277783ae2ef3ab0d363298a17c60a3587e2b350dbb383bce8497",
       "license": null,
       "effects": [],
       "dependencies": {
         "keiyaku": 1,
         "kensa": 2,
         "michi": 3,
-        "sekisho": 4,
-        "shazo": 5
+        "observe": 4,
+        "observe_michi": 5,
+        "sekisho": 6,
+        "shazo": 7
       }
     },
     {
@@ -45,9 +47,9 @@
       "name": "michi",
       "version": "0.1.0",
       "source": "git",
-      "sha256": "6c2888f474a5e07a61ee5fb3544aaa9c1f06f1dcb63efed695b4b2546cf2bb2b",
+      "sha256": "52f1c598ecee05223b996551b23c587d245cfdf64d53c9d5a6871081dc8ff1a5",
       "git": "https://github.com/ks250206/michi.git",
-      "rev": "e486c5ff436d980bb92e48219dee25860d781175",
+      "rev": "eff4eb4b37a711756fae228e8b8676a62bdd28a6",
       "license": "MIT",
       "effects": [
         "Async",
@@ -60,12 +62,47 @@
       "dependencies": {}
     },
     {
+      "name": "observe",
+      "version": "0.2.0",
+      "source": "git",
+      "sha256": "d7a448f055ecf737eef130f7dcd2ab1fd1c02deda042afef71870645cb19e66f",
+      "git": "https://github.com/ks250206/shiki-ext.git",
+      "rev": "a050ffba300b80dd98a1b82948c45833c69b1a3d",
+      "subdir": "observe",
+      "license": "MIT",
+      "effects": [
+        "Async",
+        "Clock",
+        "Network",
+        "Random"
+      ],
+      "dependencies": {}
+    },
+    {
+      "name": "observe_michi",
+      "version": "0.1.0",
+      "source": "git",
+      "sha256": "1a25351730475381b8ec7441e390715de8c1a8fce14168f41aabbf262a99d27e",
+      "git": "https://github.com/ks250206/shiki-ext.git",
+      "rev": "a050ffba300b80dd98a1b82948c45833c69b1a3d",
+      "subdir": "observe_michi",
+      "license": "MIT",
+      "effects": [
+        "Async",
+        "Clock"
+      ],
+      "dependencies": {
+        "michi": 3,
+        "observe": 4
+      }
+    },
+    {
       "name": "sekisho",
       "version": "0.1.0",
       "source": "git",
-      "sha256": "bf6bc352aa6cd9cbf7c3c7c4592ab37e56f08bc35d3380b8c51d95e7f9b2716d",
+      "sha256": "9995cca89363a2b114b6bccf34bd18d039e0a7cad7b2362a96d7e352781918b2",
       "git": "https://github.com/ks250206/sekisho.git",
-      "rev": "ffbac5fd1a5c2bd629e8ca6c24fbc281927c6c3f",
+      "rev": "60616442b481e1de6ebf2b973589046d20ee1b68",
       "license": "MIT",
       "effects": [
         "Async",

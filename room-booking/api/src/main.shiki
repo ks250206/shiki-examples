@@ -3,9 +3,12 @@ import std.web
 import std.bytes
 import michi
 import michi.table
+import observe
+import observe_michi
 import sekisho
 import contract
 import reservations.{problem, schedule, change}
+import telemetry.{Telemetry, telemetry, step}
 
 fn grants(id: sekisho.Identity) -> Array[sekisho.Permission] {
   let write = sekisho.Permission { name: "write" }
@@ -18,6 +21,7 @@ fn grants(id: sekisho.Identity) -> Array[sekisho.Permission] {
 
 fn routes() -> table.Table[String] {
   let mut result = table.routes[String]()
+    .on("GET", "/metrics", "metrics")
     .on("GET", "/api/me", "me")
     .on("POST", "/api/login/:role", "login")
     .on("POST", "/api/logout", "logout")
@@ -28,9 +32,12 @@ fn routes() -> table.Table[String] {
 }
 
 // ローカルのデモ用。実運用では TestProvider を OIDC に置き換える。
-async fn api(sessions: sekisho.DbSessions, csrf: michi.Csrf, action: String, ctx: michi.Context) -> http.Response effects { Async, Network, Clock, Random, Database, Console } {
+async fn api(seen: Telemetry, sessions: sekisho.DbSessions, csrf: michi.Csrf, action: String, ctx: michi.Context) -> http.Response effects { Async, Network, Clock, Random, Database, Console } {
   if (await csrf.before(ctx)).is_err() {
     return problem(403, "同じサイトから操作してください。")
+  }
+  if action == "metrics" {
+    return (await observe_michi.metrics_page(seen.registry).handle(ctx)).unwrap_or(http.empty(500))
   }
   if action == "login" {
     let role = ctx.param_opt("role").unwrap_or("")
@@ -51,7 +58,7 @@ async fn api(sessions: sekisho.DbSessions, csrf: michi.Csrf, action: String, ctx
     }
   }
   if action == "listBookings" {
-    return await schedule()
+    return await step(seen, ctx, "load bookings", schedule)
   }
   let Ok(found) = await sessions.user(ctx.req) else {
     return problem(500, "利用者を確認できません。")
@@ -74,7 +81,10 @@ async fn api(sessions: sekisho.DbSessions, csrf: michi.Csrf, action: String, ctx
   if action != "createBooking" && id < 1 {
     return problem(400, "予約番号が不正です。")
   }
-  await change(action, id, user.identity.subject, ctx.req)
+  let work = async fn() -> http.Response effects { Async, Database } {
+    await change(action, id, user.identity.subject, ctx.req)
+  }
+  await step(seen, ctx, "change booking", work)
 }
 
 async fn asset(path: String) -> http.Response effects { Async, FileSystem } {
@@ -105,32 +115,43 @@ impl michi.ErrorHandler for ApiErrors {
   }
 }
 
-async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem, Clock, Network, Random, Database } {
+fn option(args: Array[String], name: String) -> Result[Option[String], String] {
+  for i in 0..<args.len() {
+    if args[i] == name {
+      return Ok(Some(args.get(i + 1).ok_or(name + " の値を指定してください。")?))
+    }
+  }
+  Ok(None)
+}
+
+async fn report(message: String) -> Unit effects { Async, Console } { eprintln(message) }
+
+async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem, Clock, Network, Random, Database, Process } {
   let args = await Cli.args()?
   let address = args.get(0).unwrap_or("127.0.0.1:4173")
+  let legacy = args.contains("--legacy")
+  let collector = option(args, "--collector")?
+  let seen = await telemetry(collector.is_some())?
   let sessions = sekisho.db_sessions("rooms", 3600)?
   let csrf = michi.csrf("http://localhost:4173")?
   let router = routes()
-  let legacy = args.get(1) == Some("--legacy")
-  let app = michi.app(router).recover_error(ApiErrors {})
+  // ブラウザーから直接届くので、リクエストの traceparent は引き継がない。
+  let measure = observe_michi.telemetry(seen.tracer, seen.registry).ignore_remote_parent()
+  let app = michi.app(router).use_mw(measure).recover_error(ApiErrors {})
   app.check()?
   let handle = async fn(action: String, ctx: michi.Context) -> Result[http.Response, michi.Error] effects { Async, Network, Clock, Random, Database, Console } {
-    Ok(await api(sessions, csrf, action, ctx))
+    Ok(await api(seen, sessions, csrf, action, ctx))
   }
-  let listener = await Http.listen(address)?
-  println("Hare Rooms  http://localhost:4173")
-  loop {
-    let Some(incoming) = await web.accept(listener)? else { continue }
-    let req = incoming.request
+  let reply = async fn(req: http.Request) -> Result[http.Response, String] effects { Async, Network, Clock, Random, Database, Console, FileSystem } {
     let path = http.path_only(req)
     let response = if req.header("host") != Some("localhost:4173") {
       http.empty(400)
-    } else if path.starts_with("/api/") {
+    } else if path.starts_with("/api/") || path == "/metrics" {
       if !legacy {
         await michi.dispatch(app, req, None, handle)
       } else {
         match router.select(req, None) {
-          table.Found(action, ctx) => await api(sessions, csrf, action, ctx),
+          table.Found(action, ctx) => await api(seen, sessions, csrf, action, ctx),
           table.Missing => problem(404, "操作が見つかりません。"),
           table.Automatic(res, _) => res,
           table.Rejected(err) => table.default_error(err),
@@ -139,7 +160,24 @@ async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem, Cl
     } else if req.method == "GET" {
       await asset(path)
     } else { http.empty(405) }
-    let result = response.with_header("cache-control", "no-store").with_header("x-content-type-options", "nosniff")
-    if (await web.respond(incoming, result)).is_err() { println("応答中に接続が終了しました。") }
+    Ok(response.with_header("cache-control", "no-store").with_header("x-content-type-options", "nosniff"))
   }
+  let listener = await Http.listen(address)?
+  println("Hare Rooms  http://localhost:4173")
+  // SQLite への書き込みが重ならないよう、1 件ずつ処理する。
+  let options = web.ServeOptions { limit: 1, .. }
+  let Some(endpoint) = collector else {
+    let _ = await web.serve_until_signal(listener, reply, options, 5000)?
+    return Ok(())
+  }
+  let exporter = await observe.Exporter.new(observe.ExporterOptions { endpoint, .. }, seen.tracer, seen.registry)?
+  // 最後のリクエストに応答してから、残りのスパンとメトリクスを送る。
+  let serve = async fn() -> Result[Unit, String] effects { Async, Network, Clock, Random, Database, Console, FileSystem, Process } {
+    let served = await web.serve_until_signal(listener, reply, options, 5000)
+    await exporter.stop()?
+    let _ = served?
+    Ok(())
+  }
+  for result in await Task.join(serve(), observe.run_exporter(exporter, 5000, report)) { result? }
+  Ok(())
 }

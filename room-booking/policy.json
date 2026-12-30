@@ -1,6 +1,8 @@
 {
   "body_limit": 524288,
   "listen": ["127.0.0.1:4173"],
+  "network": ["127.0.0.1:4318"],
+  "signals": ["interrupt", "terminate"],
   "random": true,
   "files": { "root": "dist", "allow": ["read"] },
   "databases": {
