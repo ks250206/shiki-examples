@@ -17,7 +17,7 @@
 | [release-gate](release-gate/) | 承認付きのリリース手順 | affine 型と型状態 |
 | [pathfinder](pathfinder/) | 迷路とパズルの最短経路 | トレイト、関連型、優先度付きキュー |
 | [task-api](task-api/) | HTTP API サーバー | 純粋なハンドラー、JSON、パターンによるルーティング |
-| [room-booking](room-booking/) | 会議室予約のフルスタック Web アプリ | Shiki 0.14.1、SQLite、認可、ジョブキュー、S3 互換ストレージ、計測、OpenAPI、ブラウザー E2E |
+| [room-booking](room-booking/) | 会議室予約のフルスタック Web アプリ | Shiki 0.14.1、SQLite、認可、ジョブキュー、通知、S3 互換ストレージ、計測、OpenAPI、ブラウザー E2E |
 | [uptime](uptime/) | サイトの死活監視 | 非同期、再試行、仮想の時計によるテスト |
 | [life](life/) | ライフゲーム | ジェネレーター、集合、JavaScript への公開 |
 | [verified-search](verified-search/) | 二分探索と挿入ソート | 配列の契約、ループの不変条件の証明 |

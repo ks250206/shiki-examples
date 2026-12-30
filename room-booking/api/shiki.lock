@@ -6,20 +6,54 @@
       "name": "rooms_api",
       "version": "0.1.0",
       "source": "root",
-      "sha256": "ebf779f4b684d58cce515d2c529079f5e95daed9558a45519a31af0d82962791",
+      "sha256": "de053391f8d91fb6a896075331e10d29072608bec454a8d117dcbfafacde8212",
       "license": null,
       "effects": [],
       "dependencies": {
-        "keiyaku": 1,
-        "kensa": 2,
-        "kura": 3,
-        "michi": 4,
-        "observe": 5,
-        "observe_michi": 6,
-        "sekisho": 7,
-        "shazo": 8,
-        "tehai": 9
+        "hikyaku": 1,
+        "keiyaku": 3,
+        "kensa": 4,
+        "kura": 5,
+        "michi": 6,
+        "observe": 7,
+        "observe_michi": 8,
+        "sekisho": 9,
+        "shazo": 10,
+        "tehai": 2
       }
+    },
+    {
+      "name": "hikyaku",
+      "version": "0.1.0",
+      "source": "git",
+      "sha256": "57137f6e02bdca6043a3bef0911f6e28d0c2ca98d2411ee976f541e4aa5577b8",
+      "git": "https://github.com/ks250206/hikyaku.git",
+      "rev": "e2e2a7d35395329c06434f150a773ee18135c1dc",
+      "license": "MIT",
+      "effects": [
+        "Async",
+        "Clock",
+        "Database",
+        "Network"
+      ],
+      "dependencies": {
+        "tehai": 2
+      }
+    },
+    {
+      "name": "tehai",
+      "version": "0.1.0",
+      "source": "git",
+      "sha256": "e027023717b2f6e059a25b8a426946ac9485fa4366d669040b774f41bd5dc837",
+      "git": "https://github.com/ks250206/tehai",
+      "rev": "62e5581ca8ff4ea906b1b22e1a765ef6aa1ee8a0",
+      "license": "MIT",
+      "effects": [
+        "Async",
+        "Clock",
+        "Database"
+      ],
+      "dependencies": {}
     },
     {
       "name": "keiyaku",
@@ -31,7 +65,7 @@
       "license": "MIT",
       "effects": [],
       "dependencies": {
-        "kensa": 2
+        "kensa": 4
       }
     },
     {
@@ -109,8 +143,8 @@
         "Clock"
       ],
       "dependencies": {
-        "michi": 4,
-        "observe": 5
+        "michi": 6,
+        "observe": 7
       }
     },
     {
@@ -129,7 +163,7 @@
         "Random"
       ],
       "dependencies": {
-        "michi": 4
+        "michi": 6
       }
     },
     {
@@ -142,21 +176,6 @@
       "license": "MIT",
       "effects": [
         "Async",
-        "Database"
-      ],
-      "dependencies": {}
-    },
-    {
-      "name": "tehai",
-      "version": "0.1.0",
-      "source": "git",
-      "sha256": "e027023717b2f6e059a25b8a426946ac9485fa4366d669040b774f41bd5dc837",
-      "git": "https://github.com/ks250206/tehai.git",
-      "rev": "62e5581ca8ff4ea906b1b22e1a765ef6aa1ee8a0",
-      "license": "MIT",
-      "effects": [
-        "Async",
-        "Clock",
         "Database"
       ],
       "dependencies": {}

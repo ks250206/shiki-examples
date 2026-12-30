@@ -11,5 +11,6 @@ sekisho = { git = "https://github.com/ks250206/sekisho.git", rev = "c1d305e2888d
 shazo = { git = "https://github.com/ks250206/shazo.git", rev = "054fafabeddf2ee058605e733efaf339f983ddaa" }
 observe = { git = "https://github.com/ks250206/shiki-ext.git", rev = "139d903879975ee970a5f82ebf2e3b7859e6b712", subdir = "observe" }
 observe_michi = { git = "https://github.com/ks250206/shiki-ext.git", rev = "139d903879975ee970a5f82ebf2e3b7859e6b712", subdir = "observe_michi" }
-tehai = { git = "https://github.com/ks250206/tehai.git", rev = "62e5581ca8ff4ea906b1b22e1a765ef6aa1ee8a0" }
+tehai = { git = "https://github.com/ks250206/tehai", rev = "62e5581ca8ff4ea906b1b22e1a765ef6aa1ee8a0" }
 kura = { git = "https://github.com/ks250206/kura.git", rev = "249e9f73a0b99465c7498f601e94ea3f27843c78" }
+hikyaku = { git = "https://github.com/ks250206/hikyaku.git", rev = "e2e2a7d35395329c06434f150a773ee18135c1dc" }

@@ -1,0 +1,23 @@
+import std.db
+import std.http
+import contract.{Problem}
+
+/// エラーも SDK の Problem と同じ形で返す。
+pub fn problem(status: Int, message: String) -> http.Response {
+  let text = Json.encode(Problem { message }).unwrap_or("{}")
+  http.json(status, text).unwrap_or(http.empty(500))
+}
+
+pub fn fault(err: db.DbError) -> http.Response {
+  match err {
+    db.Constraint(_) => problem(409, "この会議室は同じ時間に予約されています。"),
+    _ => problem(500, "データベースを利用できません。"),
+  }
+}
+
+pub fn json(text: Result[String, String]) -> http.Response {
+  match text {
+    Ok(body) => http.json(200, body).unwrap_or(http.empty(500)),
+    Err(_) => problem(500, "応答を作成できません。"),
+  }
+}

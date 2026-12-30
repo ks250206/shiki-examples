@@ -2,22 +2,10 @@ import std.db
 import std.http
 import std.time
 import shazo
-import contract.{Booking, Draft, Problem, draft}
+import contract.{Booking, Draft, draft}
 import kensa
 import notices
-
-/// エラーも SDK の Problem と同じ形で返す。
-pub fn problem(status: Int, message: String) -> http.Response {
-  let text = Json.encode(Problem { message }).unwrap_or("{}")
-  http.json(status, text).unwrap_or(http.empty(500))
-}
-
-pub fn fault(err: db.DbError) -> http.Response {
-  match err {
-    db.Constraint(_) => problem(409, "この会議室は同じ時間に予約されています。"),
-    _ => problem(500, "データベースを利用できません。"),
-  }
-}
+import replies.{problem, fault, json}
 
 async fn rows(tx: DbTransaction) -> Result[Array[Booking], db.DbError] effects { Async, Database } {
   let result: Result[Array[Booking], String] = await Db.query_in(tx, "list", 0)
@@ -28,10 +16,7 @@ async fn rows(tx: DbTransaction) -> Result[Array[Booking], db.DbError] effects {
 pub async fn schedule() -> http.Response effects { Async, Database } {
   match await shazo.transaction("rooms", rows) {
     Err(err) => fault(err),
-    Ok(all) => match Json.encode(all) {
-      Ok(text) => http.json(200, text).unwrap_or(http.empty(500)),
-      Err(_) => problem(500, "予約を読み取れません。"),
-    },
+    Ok(all) => json(Json.encode(all)),
   }
 }
 
@@ -45,7 +30,7 @@ pub fn validate(raw: String) -> Result[Draft, String] {
   Ok(Draft { title, ..data })
 }
 
-/// 予約の状態とお知らせのジョブを一緒に保存する。どちらか一方だけが残ることはない。
+/// 予約の状態とお知らせを一緒に保存する。どちらか一方だけが残ることはない。
 async fn review(id: Int, status: String) -> Result[Int, db.DbError] effects { Async, Clock, Database } {
   let tx = db.check(await Db.begin("rooms"))?
   errdefer {
@@ -86,6 +71,6 @@ fn done(result: Result[Int, db.DbError]) -> http.Response {
   match result {
     Err(err) => fault(err),
     Ok(0) => problem(404, "変更できる予約がありません。一覧を更新してください。"),
-    Ok(_) => http.json(200, "true").unwrap_or(http.empty(500)),
+    Ok(_) => json(Ok("true")),
   }
 }

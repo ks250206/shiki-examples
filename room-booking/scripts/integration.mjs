@@ -60,6 +60,25 @@ try {
   assert.equal(await request(admin, "/" + created.id + "/approve"), 404);
   assert.equal(await request(admin, "", { ...draft, title: "別の会議" }), 200);
 
+  // The notices reach only the person who made the booking.
+  await member.reload();
+  const bell = page => page.getByRole("button", { name: "お知らせ" });
+  await expect(bell(member)).toHaveAccessibleName("お知らせ（未読 2 件）");
+  await expect(bell(admin)).toHaveAccessibleName("お知らせ");
+  const list = async page => (await page.request.get(base + "/api/notices")).json();
+  const newest = (await list(member)).items[0].id;
+  assert.deepEqual(await list(admin), { unread: 0, items: [] });
+  const read = page => page.request.post(base + "/api/notices/read", { headers: { Origin: base }, data: { id: newest } });
+  assert.equal((await read(admin)).status(), 200);
+  assert.equal((await list(member)).unread, 2);
+  await bell(member).click();
+  await expect(member.locator(".notices li")).toHaveCount(2);
+  await expect(member.locator(".notices li").first()).toContainText("予約が却下されました");
+  await expect(member.locator(".notices li").first()).toContainText("校正会議");
+  await member.getByRole("button", { name: "閉じる" }).click();
+  await expect(bell(member)).toHaveAccessibleName("お知らせ");
+  assert.equal((await list(member)).unread, 0);
+
   await member.reload();
   await member.locator(".pager").last().click();
   await member.getByText("校正会議", { exact: true }).click();
@@ -86,12 +105,15 @@ try {
   await member.getByText("削除する").click();
   await expect(member.locator("dialog")).toBeHidden();
   assert.equal(await find(), undefined);
+  // Left unread, to check it again after a restart.
+  await expect(bell(member)).toHaveAccessibleName("お知らせ（未読 1 件）");
   await member.locator(".account").click();
   await member.getByText("ログアウト").click();
   await expect(member.locator(".login")).toBeVisible();
   assert.equal(await request(member, "", draft), 401);
+  assert.equal((await member.request.get(base + "/api/notices")).status(), 401);
   assert.deepEqual(errors, []);
-  console.log("予約の重複・却下・再申請・権限・承認・削除・ログアウト OK");
+  console.log("予約の重複・却下・再申請・権限・承認・削除・お知らせ・ログアウト OK");
 } finally {
   await browser.close();
 }

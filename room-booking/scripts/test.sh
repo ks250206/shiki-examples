@@ -21,7 +21,8 @@ const dir = process.argv[2];
 const policy = JSON.parse(readFileSync("policy.json"));
 policy.files.root = resolve("dist");
 policy.databases.rooms.path = resolve(dir, "test.sqlite3");
-policy.network = ["127.0.0.1:14318", "127.0.0.1:14190", "127.0.0.1:19000"];
+policy.network = ["127.0.0.1:14318", "127.0.0.1:14190", "127.0.0.1:14125", "127.0.0.1:19000"];
+policy.smtp[0].address = "127.0.0.1:14125";
 writeFileSync(resolve(dir, "policy.json"),JSON.stringify(policy));
 JS
 start_server() {
@@ -82,20 +83,23 @@ stop_server
 sqlite3 -bail "$tmp/test.sqlite3" <schema.sql
 start_helper "$tmp/collector.log" ready node scripts/collector.mjs 14318 "$tmp/telemetry.jsonl"
 
-# The notices of the suite are still waiting. The receiver refuses the first one.
-test "$(jobs notices ready)" = 3
-start_helper "$tmp/notices.log" ready node scripts/receiver.mjs 14190 1
-start_server --collector http://127.0.0.1:14318 --notify http://127.0.0.1:14190/
+# The notices of the suite are still waiting. The receiver refuses the first ones.
+test "$(jobs hikyaku-webhook ready)$(jobs hikyaku-email ready)" = 33
+export NOTIFY_SECRET=whsec_$(node -p 'require("crypto").randomBytes(32).toString("base64")')
+start_helper "$tmp/notices.log" ready node scripts/receiver.mjs 14190 14125 1
+start_server --collector http://127.0.0.1:14318 --notify http://127.0.0.1:14190/ --mail 127.0.0.1:14125
 test "$(curl -fsS -H "Cookie: $cookie" "$base/api/me")" = member
+test "$(curl -fsS -H "Cookie: $cookie" "$base/api/notices" | node -p 'JSON.parse(require("fs").readFileSync(0)).unread')" = 1
 curl -fsS -X POST -H "Origin: $base" -H "Cookie: $cookie" "$base/api/logout"
 test "$(curl -sS -o /dev/null -w '%{http_code}' -H "Cookie: $cookie" "$base/api/me")" = 401
 trace=00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 for i in 1 2 3; do curl -fsS -o /dev/null -H "traceparent: $trace" "$base/api/bookings"; done
-wait_jobs notices
+wait_jobs hikyaku-webhook
+wait_jobs hikyaku-email
 stop_server
 node scripts/telemetry.mjs "$tmp/telemetry.jsonl"
-echo "再起動後のログイン維持・ログアウト OK"
-test "$(jobs notices "done")" = 3
+echo "再起動後のログイン維持・未読のお知らせ・ログアウト OK"
+test "$(jobs hikyaku-webhook "done")$(jobs hikyaku-email "done")" = 33
 node scripts/notices.mjs "$tmp/notices.log"
 
 if ! command -v "${MINIO:-minio}" >/dev/null; then

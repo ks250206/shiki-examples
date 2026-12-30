@@ -10,7 +10,8 @@ import kura
 import contract
 import notices
 import photos
-import reservations.{problem, schedule, change}
+import replies.{problem}
+import reservations.{schedule, change}
 import telemetry.{Telemetry, telemetry, step}
 
 fn grants(id: sekisho.Identity) -> Array[sekisho.Permission] {
@@ -84,6 +85,13 @@ async fn api(shared: Services, action: String, ctx: michi.Context) -> http.Respo
   }
   if action == "me" {
     return http.text(200, user.identity.subject).unwrap_or(http.empty(500))
+  }
+  if action == "listNotices" || action == "readNotices" {
+    let person = user.identity.subject
+    let work = async fn() -> http.Response effects { Async, Clock, Database } {
+      if action == "listNotices" { await notices.list(person) } else { await notices.read(person, ctx.req) }
+    }
+    return await step(seen, ctx, "notices", work)
   }
   let name = match action {
     "approve" | "reject" => "review",
@@ -161,10 +169,8 @@ async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem, Cl
   let address = args.get(0).unwrap_or("127.0.0.1:4173")
   let legacy = args.contains("--legacy")
   let collector = option(args, "--collector")?
-  let notify = match option(args, "--notify")? {
-    Some(url) => Some(notices.target(url)?),
-    None => None,
-  }
+  let courier = await notices.courier(option(args, "--notify")?, option(args, "--mail")?)?
+  await notices.tidy()?
   let store = match option(args, "--photos")? {
     Some(url) => Some(await photos.storage(url)?),
     None => None,
@@ -225,10 +231,10 @@ async fn main() -> Result[Unit, String] effects { Async, Console, FileSystem, Cl
     for result in await Task.join(flush(), observe.run_exporter(exporter, 5000, report)) { result? }
     Ok(())
   }
-  // サーバーが止まると、select が残りのワーカーも止める。途中のジョブは次の起動後にやり直す。
+  // サーバーが止まると、select が残りのワーカーも止める。途中の送信やジョブは次の起動後にやり直す。
   let with_notices = async fn() -> Result[Unit, String] effects { Async, Network, Clock, Random, Database, Console, FileSystem, Process } {
-    match notify {
-      Some(to) => (await Task.select(export(), notices.deliver(to))).1,
+    match courier {
+      Some(sender) => (await Task.select(export(), notices.deliver(sender))).1,
       None => await export(),
     }
   }

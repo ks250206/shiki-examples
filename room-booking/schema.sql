@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS room_photos(
   object_key TEXT NOT NULL
 );
 
--- Same definition as tehai.sqlite_schema(). Notices and unused photos wait here.
+-- Same definition as tehai.sqlite_schema(). Notices to send and unused photos wait here.
 CREATE TABLE IF NOT EXISTS tehai_jobs(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   queue TEXT NOT NULL,
@@ -47,6 +47,27 @@ CREATE TABLE IF NOT EXISTS tehai_jobs(
 CREATE INDEX IF NOT EXISTS tehai_jobs_due ON tehai_jobs(queue, due_at, id) WHERE state IN ('ready', 'running');
 CREATE INDEX IF NOT EXISTS tehai_jobs_state ON tehai_jobs(queue, state, id);
 CREATE UNIQUE INDEX IF NOT EXISTS tehai_jobs_key ON tehai_jobs(queue, dedup_key) WHERE state IN ('ready', 'running');
+
+-- Same as the part of hikyaku.sqlite_schema() after the tehai table.
+CREATE TABLE IF NOT EXISTS hikyaku_deliveries(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id BIGINT UNIQUE,
+  channel TEXT NOT NULL CHECK (channel IN ('inbox', 'email', 'webhook')),
+  address TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  about TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  data TEXT,
+  attempts BIGINT NOT NULL,
+  created_at BIGINT NOT NULL,
+  sent_at BIGINT,
+  read_at BIGINT
+);
+CREATE INDEX IF NOT EXISTS hikyaku_about ON hikyaku_deliveries(about, id);
+CREATE INDEX IF NOT EXISTS hikyaku_inbox ON hikyaku_deliveries(address, id) WHERE channel = 'inbox';
+CREATE INDEX IF NOT EXISTS hikyaku_unread ON hikyaku_deliveries(address, id) WHERE channel = 'inbox' AND read_at IS NULL;
+CREATE INDEX IF NOT EXISTS hikyaku_unsent ON hikyaku_deliveries(id) WHERE sent_at IS NULL;
 
 -- Only seed a new database. Deleting all bookings must stay effective after a restart.
 WITH sample(title,room,offset,hour,owner,status) AS (VALUES

@@ -13,7 +13,7 @@ button { border: 0; background: none; padding: 0; font-weight: 550; }
 button:disabled { cursor: default; }
 .wrap { width: min(1100px, 92%); margin-inline: auto; }
 header { background: white; border-bottom: 1px solid var(--ir-line); }
-.nav, .logo, .tabs, .account, .date, .controls, .search, .pages, .bottom, .when, .room, .badge {
+.nav, .logo, .tabs, .account, .session, .date, .controls, .search, .pages, .bottom, .when, .room, .badge {
   display: flex; align-items: center;
 }
 .nav { height: 72px; gap: 60px; }
@@ -28,7 +28,12 @@ header { background: white; border-bottom: 1px solid var(--ir-line); }
 .tabs { height: 100%; gap: 32px; }
 .tabs button { color: #62706e; border-block: 3px solid transparent; height: 100%; padding-inline: 3px; }
 .tabs button.active, .tabs button:hover { color: var(--ir-accent); border-bottom-color: var(--ir-accent); }
-.account, .login { margin-left: auto; gap: 10px; }
+.session { margin-left: auto; gap: 18px; }
+.account { gap: 10px; }
+.bell { position: relative; width: 38px; height: 38px; border-radius: 50%; display: grid; place-content: center; }
+.bell:hover { background: var(--ir-subtle); }
+.bell-icon { width: 22px; height: 22px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 17V11A6 6 0 0 1 18 11V17L20 19H4ZM10 22H14' fill='none' stroke='%23406559' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.count { position: absolute; top: 0; left: 21px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #c23f39; color: white; font: 650 11px/18px var(--ir-font); text-align: center; }
 .login, .plain, .danger, .persona, .primary { border-radius: 10px; padding: 11px 19px; border: 1px solid var(--ir-border); background: #fff; color: var(--ir-accent); }
 .login { padding: 8px 19px; }
 .login:hover, .plain:hover, .persona:hover, .pager:enabled:hover { background: var(--ir-subtle); }
@@ -95,6 +100,13 @@ span.photo::before { content: none; }
 .empty { padding: 48px 10px; color: #687e76; text-align: center; border-bottom: 1px solid var(--ir-line); }
 .dialog-body, form { display: grid; gap: 18px; }
 .dialog-body strong { font-size: 20px; }
+.notices { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow-y: auto; }
+.notices li { padding: 14px 0; border-bottom: 1px solid var(--ir-line); }
+.notices li:last-child { border-bottom: 0; }
+.dialog-body .notices strong { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.notices p { margin: 5px 0; overflow-wrap: anywhere; font-size: 14px; }
+.fresh { border-radius: 30px; padding: 2px 8px; background: #ffebea; color: #ab4442; font-size: 11px; }
+.at { color: var(--ir-muted); font-size: 12px; }
 .pair { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
 .danger { color: #ac3934; background: #fff6f5; border-color: #efd3d1; }
 .danger:hover { background: #feeae8; }
@@ -110,6 +122,7 @@ span.photo::before { content: none; }
   .logo { font-size: 19px; }
   .tabs { width: 100%; height: 46px; margin-top: 6px; order: 3; gap: 28px; }
   .tabs button, .login { font-size: 13px; }
+  .session { gap: 10px; }
   .account { gap: 6px; }
   .name { font-size: 12px; }
   main { padding-top: 16px; }
