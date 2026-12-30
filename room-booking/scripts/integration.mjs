@@ -83,6 +83,7 @@ try {
   await member.locator(".pager").last().click();
   await member.getByText("校正会議", { exact: true }).click();
   await member.getByText("編集", { exact: true }).click();
+  await expect(member.locator("#title")).toBeFocused();
   await member.locator("#title").fill("編集後の会議");
   await member.locator("form button").click();
   await expect(member.locator(".ir-error")).toContainText("予約されています");
@@ -112,6 +113,10 @@ try {
   await expect(member.locator(".login")).toBeVisible();
   assert.equal(await request(member, "", draft), 401);
   assert.equal((await member.request.get(base + "/api/notices")).status(), 401);
+  // Logging in continues with the form that asked for it.
+  await member.locator(".create").click();
+  await member.locator(".persona").first().click();
+  await expect(member.locator("#title")).toBeFocused();
   assert.deepEqual(errors, []);
   console.log("予約の重複・却下・再申請・権限・承認・削除・お知らせ・ログアウト OK");
 } finally {

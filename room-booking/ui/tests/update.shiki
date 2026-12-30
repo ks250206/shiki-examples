@@ -1,4 +1,4 @@
-import miyabi.command.{Command, delay}
+import miyabi.command.{Command, call, delay}
 import rooms_ui.{initial, update}
 import rooms_ui.calendar
 import rooms_ui.model.{Model, matches}
@@ -67,6 +67,8 @@ fn start(user: String) -> Model { load(initial("2026-12-31").0, user) }
   assert sent.busy && urls(commands) == ["POST /api/login/member"]
   let (loading, _) = update(sent, "signed_in", "", "member")
   assert load(loading, "member").modal == "new"
+  let last = act(act(act(loading, "bookings", "[]"), "rooms", "[]"), "user", "member")
+  assert update(last, "notices.loaded", "{\"unread\":0,\"items\":[]}", "").1 == [call("focus", "title")]
   // Cookie が保存されないと、ログインしていないままになる。
   let refused = load(loading, "")
   assert refused.modal == "account" && refused.error.contains("Cookie")

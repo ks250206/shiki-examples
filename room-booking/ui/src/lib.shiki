@@ -71,7 +71,8 @@ fn operate(m: Model, action: String, value: String, key: String) -> (Model, Arra
     },
     "login" => (show(Model { resume: "", ..m }, "account"), []),
     "open" => (open(m, key), []),
-    "edit" | "confirm" => (show(m, action), []),
+    "edit" => (show(m, action), [focus()]),
+    "confirm" => (show(m, action), []),
     "close" => (show(m, ""), []),
     "search" => (Model { query: value, page: 1, ..m }, []),
     "filter" => (Model { filter: value, page: 1, ..m }, []),
@@ -159,7 +160,8 @@ fn finish(m: Model, after: After) -> (Model, Array[Command]) {
         return fail(m, "localhost から開き、Cookie を許可してください。")
       }
       let ready = clear(show(m, ""))
-      (continue_with(Model { resume: "", ..ready }, m.resume), [])
+      let commands = if m.resume == "new" { [focus()] } else { [] }
+      (continue_with(Model { resume: "", ..ready }, m.resume), commands)
     },
     After.Saved => notify(Model { page: page_of(m), ..m }, "予約を申請しました"),
     After.Announce(message) => notify(m, message),
@@ -185,6 +187,9 @@ fn continue_with(m: Model, action: String) -> Model {
     _ => m,
   }
 }
+
+/// ダイアログを開いたまま入力フォームに変えるときは、最初の項目へ移る。
+fn focus() -> Command { call("focus", "title") }
 
 fn clear(m: Model) -> Model { Model { query: "", filter: "", room_filter: "", page: 1, mine: false, ..m } }
 

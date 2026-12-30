@@ -24,5 +24,9 @@ async function upload(_, { key: room, root }) {
 
 start(document.querySelector("#app"), { ...ui, initial: () => ui.initial(today) }, {
   mount,
-  ports: { upload, visible: () => !document.hidden },
+  ports: {
+    upload,
+    visible: () => !document.hidden,
+    focus: (id, { root }) => root.querySelector("#" + id).focus(),
+  },
 });
