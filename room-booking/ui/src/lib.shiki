@@ -1,8 +1,9 @@
+import api
+import api.{ApproveParams, Draft, EditBookingParams, NoticeId, Problem, RejectParams, RemoveBookingParams, Room}
 import miyabi.{Node}
-import miyabi.command.{Command, call, cancel, delay, get, post, request, request_json}
+import miyabi.command.{Command, call, cancel, delay, get, request}
 import model.{After, Data, Model, Place, blank, matches, page_size, pages}
 import screen
-import shared.{Booking, Draft, NoticeId, Notices, Problem, Room}
 
 /// `today` は日本時間の日付。
 pub fn initial(today: String) -> (Model, Array[Command]) {
@@ -17,15 +18,15 @@ pub fn update(m: Model, action: String, value: String, key: String) -> (Model, A
   match action {
     "user" => load_notices(Model { incoming: Data { user: value, ..m.incoming }, ..m }),
     "guest" => arrive(m, "user"),
-    "bookings" => match Json.decode[Array[Booking]](value) {
+    "bookings" => match api.readListBookings(value) {
       Ok(bookings) => arrive(Model { incoming: Data { bookings, ..m.incoming }, ..m }, action),
       Err(_) => fail(m, unreadable()),
     },
-    "rooms" => match Json.decode[Array[Room]](value) {
+    "rooms" => match api.readListRooms(value) {
       Ok(rooms) => arrive(Model { incoming: Data { places: place(m, rooms), ..m.incoming }, ..m }, action),
       Err(_) => fail(m, unreadable()),
     },
-    "notices.loaded" => match Json.decode[Notices](value) {
+    "notices.loaded" => match api.readListNotices(value) {
       Ok(found) => arrive(Model { incoming: Data { notices: found.items, unread: found.unread, ..m.incoming }, ..m }, "notices"),
       Err(_) => fail(m, unreadable()),
     },
@@ -43,11 +44,11 @@ pub fn update(m: Model, action: String, value: String, key: String) -> (Model, A
     "hush" => (Model { message: "", ..m }, []),
     "tick" => (Model { ticks: m.ticks + 1, ..m }, [tick(), call("visible", "").done("poll")]),
     "poll" => if value == "true" && idle(m) {
-      (m, [get("/api/notices").done("polled").failed("poll.failed").latest("poll")])
+      (m, [api.listNotices().done("polled").failed("poll.failed").latest("poll")])
     } else {
       (m, [])
     },
-    "polled" => match Json.decode[Notices](value) {
+    "polled" => match api.readListNotices(value) {
       Ok(found) => if idle(m) {
         (Model { data: Data { notices: found.items, unread: found.unread, ..m.data }, ..m }, [])
       } else {
@@ -61,7 +62,6 @@ pub fn update(m: Model, action: String, value: String, key: String) -> (Model, A
 
 /// 利用者の操作。通信中は受け付けない。
 fn operate(m: Model, action: String, value: String, key: String) -> (Model, Array[Command]) {
-  let item = "/api/bookings/" + m.id.to_string()
   match action {
     "all" => (clear(m), []),
     "mine" | "new" => if m.data.user.is_empty() {
@@ -88,7 +88,7 @@ fn operate(m: Model, action: String, value: String, key: String) -> (Model, Arra
       if m.data.unread == 0 || m.data.notices.is_empty() {
         return (shown, [])
       }
-      ask(shown, post("/api/notices/read", NoticeId { id: m.data.notices[0].id }).done("notices.read"))
+      ask(shown, api.readNotices(NoticeId { id: m.data.notices[0].id }).done("notices.read"))
     },
     "photo" => if value.is_empty() {
       (m, [])
@@ -100,13 +100,13 @@ fn operate(m: Model, action: String, value: String, key: String) -> (Model, Arra
     "save" => if m.draft.title.trim().is_empty() {
       (Model { error: "予約名を入力してください。", ..m }, [])
     } else if m.modal == "new" {
-      ask(m, post("/api/bookings", m.draft).done("saved"))
+      ask(m, api.createBooking(m.draft).done("saved"))
     } else {
-      ask(m, request_json("PUT", item, m.draft).done("saved"))
+      ask(m, api.editBooking(EditBookingParams { id: m.id }, m.draft).done("saved"))
     },
-    "remove" => ask(m, request("DELETE", item).done("removed")),
-    "approve" => ask(m, request("POST", item + "/approve").done("approved")),
-    "reject" => ask(m, request("POST", item + "/reject").done("rejected")),
+    "remove" => ask(m, api.removeBooking(RemoveBookingParams { id: m.id }).done("removed")),
+    "approve" => ask(m, api.approve(ApproveParams { id: m.id }).done("approved")),
+    "reject" => ask(m, api.reject(RejectParams { id: m.id }).done("rejected")),
     _ => (m, []),
   }
 }
@@ -120,22 +120,22 @@ fn ask(m: Model, command: Command) -> (Model, Array[Command]) {
   send(m, command.failed("failed").status(401, "expired"))
 }
 
-fn load(url: String, name: String, action: String) -> Command {
-  get(url).done(action).failed("failed").latest(name)
+fn load(command: Command, name: String, action: String) -> Command {
+  command.done(action).failed("failed").latest(name)
 }
 
 fn refresh(m: Model, after: After) -> (Model, Array[Command]) {
   let start = Model { waiting: ["user", "bookings", "rooms"], incoming: Data { .. }, after, busy: true, ..m }
   (start, [
-    load("/api/me", "user", "user").status(401, "guest"),
-    load("/api/bookings", "bookings", "bookings"),
-    load("/api/rooms", "rooms", "rooms"),
+    load(get("/api/me"), "user", "user").status(401, "guest"),
+    load(api.listBookings(), "bookings", "bookings"),
+    load(api.listRooms(), "rooms", "rooms"),
   ])
 }
 
 fn load_notices(m: Model) -> (Model, Array[Command]) {
   let (next, commands) = arrive(Model { waiting: m.waiting.push("notices"), ..m }, "user")
-  (next, commands.push(load("/api/notices", "notices", "notices.loaded")))
+  (next, commands.push(load(api.listNotices(), "notices", "notices.loaded")))
 }
 
 /// 応答が届くたびに呼び、最後の応答で画面に反映する。
