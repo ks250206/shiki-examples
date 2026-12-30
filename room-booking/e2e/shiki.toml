@@ -4,4 +4,4 @@ version = "0.1.0"
 edition = "2026"
 
 [dependencies]
-keiko = { git = "https://github.com/ks250206/keiko.git", rev = "74c3575853ae1f24fb5931f1ce7dbd5886691d89" }
+keiko = { git = "https://github.com/ks250206/keiko.git", rev = "e069d4d153b6c22e6ff7d5f342d9371862e469a5" }

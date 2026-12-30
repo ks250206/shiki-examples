@@ -6,7 +6,7 @@
       "name": "rooms_api",
       "version": "0.1.0",
       "source": "root",
-      "sha256": "7cb0760c5bb0cf0af5fb08240a90ce6bc7823a43a6b6653b968ae8a00e6e3a2e",
+      "sha256": "d897401a3c643604c94cfafb73685eb284e4c3d737a5b04ab9d6aeebda49a298",
       "license": null,
       "effects": [],
       "dependencies": {
@@ -45,9 +45,9 @@
       "name": "michi",
       "version": "0.1.0",
       "source": "git",
-      "sha256": "a68b0c5cb5a925e50774963b9de2f7024848715f556590f66d424dd107257753",
+      "sha256": "6c2888f474a5e07a61ee5fb3544aaa9c1f06f1dcb63efed695b4b2546cf2bb2b",
       "git": "https://github.com/ks250206/michi.git",
-      "rev": "550de7dccb3bef669fb496e26f830012141c6749",
+      "rev": "db50ac561b6b5beaf722c987c4aa31ce645bcf4d",
       "license": "MIT",
       "effects": [
         "Async",
@@ -63,9 +63,9 @@
       "name": "sekisho",
       "version": "0.1.0",
       "source": "git",
-      "sha256": "e940a22b08b0fdc90e0234b6c836fe98c711aacbbf0e824f3835af59ee4ebcd9",
+      "sha256": "f7956246f7231f0e58b90d7496d4f1f62870e3c425c94352f26aa79bc564b8a4",
       "git": "https://github.com/ks250206/sekisho.git",
-      "rev": "c3566a36cefd8eccef45b6924134890a2fe00f89",
+      "rev": "ff5d0234e5513ed244cb200260ed0a28eeb6f028",
       "license": null,
       "effects": [
         "Async",
