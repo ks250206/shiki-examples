@@ -1,0 +1,31 @@
+import michi
+import observe
+import observe_michi
+
+pub struct Telemetry {
+  pub tracer: observe.AsyncTracer,
+  pub registry: observe.SharedRegistry,
+}
+
+/// 送信先がなければスパンは記録せず、メトリクスだけを集計する。
+pub async fn telemetry(export: Bool) -> Result[Telemetry, String] effects { Async, Clock, Random } {
+  let sampler = if export { observe.Sampler.AlwaysOn } else { observe.Sampler.AlwaysOff }
+  Ok(Telemetry {
+    tracer: await observe.AsyncTracer.queued("hare-rooms", await observe.random_seed()?, sampler)?,
+    registry: await observe.SharedRegistry.new(observe.Registry.new())?,
+  })
+}
+
+/// リクエストのスパンの下に、`work` にかかった時間を子スパンとして記録する。
+pub async fn step[T](seen: Telemetry, ctx: michi.Context, name: String, work: async fn() -> T effects { Async | e }) -> T effects { Async, Clock | e } {
+  let span = match observe_michi.current_span(ctx) {
+    Some(parent) => (await seen.tracer.start_child(parent, name)).ok(),
+    None => None,
+  }
+  let result = await work()
+  // 計測に失敗しても応答は返す。
+  if let Some(begun) = span {
+    let _ = await seen.tracer.finish_and_record(begun)
+  }
+  result
+}

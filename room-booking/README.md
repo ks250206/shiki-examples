@@ -27,6 +27,18 @@ npm start
 
 `npm start` は SDK と画面を生成し、`data/rooms.sqlite3` を初期化してからサーバーを起動します。初回だけ、日本時間の当日から 9 件のサンプルを登録します。ビルド済みのアプリを再起動する場合は `bash scripts/start.sh` で起動できます。
 
+### 処理時間を調べる
+
+[http://localhost:4173/metrics](http://localhost:4173/metrics) で、API のルートごとの件数と応答時間を Prometheus 形式で確認できます。予約番号ではなく `/api/bookings/:id` のような登録パターンで集計するので、予約が増えても系列は増えません。
+
+リクエストの中でどの処理に時間がかかったかを調べるには、トレースを OpenTelemetry Collector に送ります。ポート 4318 で受け付ける Collector を起動してから実行してください。
+
+```sh
+bash scripts/start.sh 127.0.0.1:4173 --collector http://127.0.0.1:4318
+```
+
+送信先を変えるときは、[policy.json](policy.json) の `network` も変更してください。サーバーは Ctrl+C を受け取ると、処理中のリクエストに応答し、残りの計測データを送ってから終了します。`/metrics` に認証はありません。公開するアプリでは、外部から読めないようにしてください。
+
 ## 試す
 
 1. 「新規予約」から一般利用者の「青木 花」を選び、予約名と日時を入力して申請します。9 時から 18 時開始までの各枠は 1 時間です。時刻は日本時間で扱います。
@@ -42,6 +54,7 @@ npm start
 | --- | --- |
 | [api/src/contract.shiki](api/src/contract.shiki) | kensa で入力規則を定義。keiyaku の操作定義から michi のルート、OpenAPI 3.1、型付き SDK を生成 |
 | [api/src/main.shiki](api/src/main.shiki) | HTTP の受信と静的ファイルの配信。michi の CSRF 検査と、SQLite に保存する sekisho のセッション・権限判定を適用 |
+| [api/src/telemetry.shiki](api/src/telemetry.shiki) | observe_michi でリクエストを計測し、DB を使う処理の時間を子スパンに記録 |
 | [api/src/reservations.shiki](api/src/reservations.shiki) | shazo のトランザクションで一覧を取得。更新は所有者や状態を SQL の条件に含めて 1 文で実行 |
 | [schema.sql](schema.sql)・[policy.json](policy.json) | 予約とセッションのテーブル、有効な予約だけを対象とする一意インデックスと、実行を許す名前付き SQL |
 | [ui/src/lib.shiki](ui/src/lib.shiki) | miyabi でキー付きの行を描画し、iroha でフォームとダイアログを構成 |
@@ -64,4 +77,4 @@ npm test
 
 インストール済みの Chromium を使う場合は `CHROMIUM_PATH=/usr/bin/chromium npm test` でも実行できます。
 
-Shiki の整形・型検査・lint・単体テスト後、一時 DB を使って実際に HTTP サーバーを起動します。標準の Keiko ドライバーに `--base-url http://localhost:4173` を渡します。旧来の `table.select`（比較用の `--legacy`）と既定の `michi.dispatch` に対して、DB を初期化し直して同じテストを実行します。[追加の統合テスト](scripts/integration.mjs) では 2 つのブラウザーコンテキストで競合、編集、権限、承認・却下、削除、ログアウトを確認します。最後にサーバーを再起動し、ログイン状態が残ることを確認します。
+Shiki の整形・型検査・lint・単体テスト後、一時 DB を使って実際に HTTP サーバーを起動します。標準の Keiko ドライバーに `--base-url http://localhost:4173` を渡します。旧来の `table.select`（比較用の `--legacy`）と既定の `michi.dispatch` に対して、DB を初期化し直して同じテストを実行します。[追加の統合テスト](scripts/integration.mjs) では 2 つのブラウザーコンテキストで競合、編集、権限、承認・却下、削除、ログアウトを確認します。最後にサーバーを再起動し、ログイン状態が残ることと、停止するまでの計測データが[テスト用の受信サーバー](scripts/collector.mjs)に届くことを確認します。
