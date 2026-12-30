@@ -4,6 +4,7 @@ import std.time
 import shazo
 import contract.{Booking, Draft, Problem, draft}
 import kensa
+import notices
 
 /// エラーも SDK の Problem と同じ形で返す。
 pub fn problem(status: Int, message: String) -> http.Response {
@@ -11,7 +12,7 @@ pub fn problem(status: Int, message: String) -> http.Response {
   http.json(status, text).unwrap_or(http.empty(500))
 }
 
-fn fault(err: db.DbError) -> http.Response {
+pub fn fault(err: db.DbError) -> http.Response {
   match err {
     db.Constraint(_) => problem(409, "この会議室は同じ時間に予約されています。"),
     _ => problem(500, "データベースを利用できません。"),
@@ -44,8 +45,21 @@ pub fn validate(raw: String) -> Result[Draft, String] {
   Ok(Draft { title, ..data })
 }
 
+/// 予約の状態とお知らせのジョブを一緒に保存する。どちらか一方だけが残ることはない。
+async fn review(id: Int, status: String) -> Result[Int, db.DbError] effects { Async, Clock, Database } {
+  let tx = db.check(await Db.begin("rooms"))?
+  errdefer {
+    let _ = await Db.rollback(tx)
+  }
+  let rows: Result[Array[Booking], String] = await Db.query_in(tx, "review", (status, id))
+  let changed = db.check(rows)?
+  for booking in changed { await notices.enqueue(tx, booking)? }
+  db.check(await Db.commit(tx))?
+  Ok(changed.len())
+}
+
 /// 所有者と現在の状態は更新と同じ SQL 文で照合する。
-pub async fn change(action: String, id: Int, owner: String, req: http.Request) -> http.Response effects { Async, Database } {
+pub async fn change(action: String, id: Int, owner: String, req: http.Request) -> http.Response effects { Async, Clock, Database } {
   let result = match action {
     "createBooking" | "editBooking" => {
       let d = match validate(req.json_body().unwrap_or("")) {
@@ -61,11 +75,15 @@ pub async fn change(action: String, id: Int, owner: String, req: http.Request) -
     "removeBooking" => await Db.execute("rooms", "remove", (id, owner)),
     "approve" | "reject" => {
       let status = if action == "approve" { "approved" } else { "rejected" }
-      await Db.execute("rooms", "review", (status, id))
+      return done(await review(id, status))
     },
     _ => return problem(404, "操作が見つかりません。"),
   }
-  match db.check(result) {
+  done(db.check(result))
+}
+
+fn done(result: Result[Int, db.DbError]) -> http.Response {
+  match result {
     Err(err) => fault(err),
     Ok(0) => problem(404, "変更できる予約がありません。一覧を更新してください。"),
     Ok(_) => http.json(200, "true").unwrap_or(http.empty(500)),

@@ -7,6 +7,8 @@ on:
     paths: ["room-booking/**", ".github/workflows/room-booking.yml"]
 permissions:
   contents: read
+env:
+  MINIO_VERSION: v0.0.0-20260212201848-7aac2a2c5b7c
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -35,6 +37,14 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y sqlite3
           fi
+      - uses: actions/cache@v5
+        id: minio
+        with:
+          path: ~/minio
+          key: minio-${{ runner.os }}-${{ env.MINIO_VERSION }}
+      - name: Build MinIO
+        if: steps.minio.outputs.cache-hit != 'true'
+        run: GOBIN="$HOME/minio" go install "github.com/minio/minio@$MINIO_VERSION"
       - run: npm ci
       - run: npx playwright install chromium --only-shell
-      - run: npm test
+      - run: MINIO="$HOME/minio/minio" npm test

@@ -1,0 +1,60 @@
+import std.db
+import std.http
+import std.url
+import std.web
+import contract.{Booking}
+import tehai
+
+const KEEP_MS: Int = 604800000
+
+struct Notice {
+  id: String,
+  event: String,
+  booking: Booking,
+}
+
+fn queue() -> Result[tehai.Queue, String] { tehai.queue("rooms", "notices") }
+
+/// 承認・却下と同じトランザクションで、お知らせの送信を予約する。
+pub async fn enqueue(tx: DbTransaction, booking: Booking) -> Result[Unit, db.DbError] effects { Async, Clock, Database } {
+  let notices = queue().map_err(db.classify)?
+  let payload = Json.encode(booking).map_err(db.classify)?
+  // 受信側が止まっていても、およそ 6 分から 9 分は再試行する。
+  let _ = await notices.push_in(tx, tehai.job(payload).attempts(10))?
+  Ok(())
+}
+
+pub struct Target {
+  address: String,
+  path: String,
+}
+
+/// 例: `http://127.0.0.1:4190/`。接続先はポリシーの `network` でも許可する。
+pub fn target(address: String) -> Result[Target, String] {
+  let at = url.parse(address)?
+  if at.scheme != "http" || at.userinfo.is_some() || at.query.is_some() || at.fragment.is_some() {
+    return Err("お知らせの送信先は http://127.0.0.1:4190/ の形で指定してください。")
+  }
+  Ok(Target { address: at.host + ":" + at.port.unwrap_or(80).to_string(), path: at.path })
+}
+
+/// 同じお知らせが 2 回届くことがあるので、受信側で重複を見分けられる番号を付ける。
+async fn send(to: Target, job: tehai.Job) -> Result[Unit, String] effects { Async, Network } {
+  let booking: Booking = Json.decode[Booking](job.payload)?
+  let id = "hare-rooms-" + job.id.to_string()
+  let body = Json.encode(Notice { id, event: "booking." + booking.status, booking })?
+  let req = http.post(to.path).with_json_body(body)?.with_header("idempotency-key", id)
+  let reply = await web.request(to.address, req)?
+  if reply.status < 200 || reply.status > 299 {
+    return Err("お知らせの受信側が " + reply.status.to_string() + " を返しました。")
+  }
+  Ok(())
+}
+
+/// 止めるまで送信を続ける。送信中に止めたお知らせは、次の起動後に送り直す。
+pub async fn deliver(to: Target) -> Result[Unit, String] effects { Async, Clock, Database, Network } {
+  let notices = queue()?
+  let _ = (await notices.purge(KEEP_MS)).map_err(db.describe)?
+  let handler = async fn(job: tehai.Job) -> Result[Unit, String] effects { Async, Network } { await send(to, job) }
+  (await tehai.run(tehai.worker(notices, 5000)?, 1000, handler)).map_err(db.describe)
+}

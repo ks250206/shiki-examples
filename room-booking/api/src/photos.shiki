@@ -1,0 +1,163 @@
+import std.bytes
+import std.db
+import std.env
+import std.http
+import contract.{Room, PhotoType, PhotoUpload, PhotoKey, photo_type, photo_key}
+import kensa
+import kura
+import reservations.{problem, fault}
+import tehai
+
+pub const LIMIT: Int = 5242880
+const UPLOAD_SECONDS: Int = 300
+const VIEW_SECONDS: Int = 600
+/// アップロードの期限が切れてから、登録を受け付ける余裕を加えた時間。
+const ACCEPT_MS: Int = 600000
+/// 登録の締め切りより後に片付けるので、登録中の写真は消えない。
+const SWEEP_MS: Int = 1200000
+const KEEP_MS: Int = 604800000
+
+struct Photo {
+  room: String,
+  object_key: String,
+}
+
+fn queue() -> Result[tehai.Queue, String] { tehai.queue("rooms", "photos") }
+
+/// 認証情報は環境変数から読む。
+pub async fn storage(endpoint: String) -> Result[kura.Bucket, String] effects { Async, Environment } {
+  let keys = kura.credentials(await env.require("S3_ACCESS_KEY")?, await env.require("S3_SECRET_KEY")?)?
+  let name = await env.get("S3_BUCKET")?.unwrap_or("hare-rooms")
+  let region = await env.get("S3_REGION")?.unwrap_or("us-east-1")
+  kura.bucket(name, region, endpoint, keys)
+}
+
+async fn saved() -> Result[Array[Photo], db.DbError] effects { Async, Database } {
+  let rows: Result[Array[Photo], String] = await Db.query("rooms", "photos", 0)
+  db.check(rows)
+}
+
+fn json(text: Result[String, String]) -> http.Response {
+  match text {
+    Ok(body) => http.json(200, body).unwrap_or(http.empty(500)),
+    Err(_) => problem(500, "応答を作成できません。"),
+  }
+}
+
+/// 写真の表示用 URL は 10 分で切れる。
+pub async fn list(store: Option[kura.Bucket], reviewer: Bool) -> http.Response effects { Async, Clock, Database } {
+  let photos = match await saved() {
+    Ok(rows) => rows,
+    Err(err) => return fault(err),
+  }
+  let mut rooms: Array[Room] = []
+  for name in ["Sora", "Mori", "Umi"] {
+    let mut photo = ""
+    if let Some(bucket) = store {
+      if let Some(row) = photos.iter().find(fn(p: Photo) { p.room == name }) {
+        photo = match await bucket.presign_get(row.object_key, VIEW_SECONDS) {
+          Ok(link) => link,
+          Err(_) => return problem(500, "写真の URL を作成できません。"),
+        }
+      }
+    }
+    rooms = rooms.push(Room { name, photo, editable: reviewer && store.is_some() })
+  }
+  json(Json.encode(rooms))
+}
+
+/// ブラウザーが直接送るための URL を発行する。登録されずに残ったファイルは後で消す。
+pub async fn start(bucket: kura.Bucket, room: String, req: http.Request) -> http.Response effects { Async, Clock, Database, Random } {
+  let input: PhotoType = match kensa.from_json[PhotoType](photo_type(), req.json_body().unwrap_or("")).ok() {
+    Some(value) => value,
+    None => return problem(422, "JPEG、PNG、WebP の画像を選んでください。"),
+  }
+  match await issue(bucket, room, input.content_type) {
+    Ok(upload) => json(Json.encode(upload)),
+    Err(_) => problem(500, "アップロードを準備できません。"),
+  }
+}
+
+async fn issue(bucket: kura.Bucket, room: String, content_type: String) -> Result[PhotoUpload, String] effects { Async, Clock, Database, Random } {
+  let now = await Clock.now_millis()?
+  let key = "rooms/" + room + "/" + now.to_string() + "-" + bytes.hex(await Random.bytes(16)?)?
+  let link = await bucket.presign_put(key, UPLOAD_SECONDS, content_type)?
+  let jobs = queue()?
+  let _ = (await jobs.push(tehai.job(key).after(SWEEP_MS))).map_err(db.describe)?
+  Ok(PhotoUpload { key, url: link })
+}
+
+/// この部屋のために発行した、締め切り前のキーだけを受け付ける。
+pub fn acceptable(key: String, room: String, now: Int) -> Bool {
+  let Some(rest) = key.strip_prefix("rooms/" + room + "/") else {
+    return false
+  }
+  let Some((stamp, name)) = rest.split_once("-") else {
+    return false
+  }
+  let issued = stamp.to_int().unwrap_or(0)
+  name.len() == 32 && name.chars().all(fn(c: Char) { c >= '0' && c <= '9' || c >= 'a' && c <= 'f' }) &&
+    issued <= now && now - issued <= ACCEPT_MS
+}
+
+/// 届いたファイルの大きさを確かめてから、部屋の写真として登録する。
+pub async fn save(bucket: kura.Bucket, room: String, req: http.Request) -> http.Response effects { Async, Clock, Database, Network } {
+  let input: PhotoKey = match kensa.from_json[PhotoKey](photo_key(), req.json_body().unwrap_or("")).ok() {
+    Some(value) => value,
+    None => return problem(422, "写真を確認できません。"),
+  }
+  let Ok(now) = await Clock.now_millis() else {
+    return problem(500, "時刻を確認できません。")
+  }
+  if !acceptable(input.key, room, now) {
+    return problem(422, "写真をもう一度選んでください。")
+  }
+  let found = match await bucket.head(input.key) {
+    Ok(value) => value,
+    Err(_) => return problem(502, "写真の保存先に接続できません。"),
+  }
+  let Some(info) = found else {
+    return problem(422, "写真が届いていません。もう一度選んでください。")
+  }
+  if info.size < 1 || info.size > LIMIT {
+    return problem(422, "写真は 5 MB 以下にしてください。")
+  }
+  match await replace(room, input.key) {
+    Ok(_) => json(Ok("true")),
+    Err(err) => fault(err),
+  }
+}
+
+/// 写真の差し替えと、古いファイルを消すジョブの登録を一緒に保存する。
+async fn replace(room: String, key: String) -> Result[Unit, db.DbError] effects { Async, Clock, Database } {
+  let jobs = queue().map_err(db.classify)?
+  let tx = db.check(await Db.begin("rooms"))?
+  errdefer {
+    let _ = await Db.rollback(tx)
+  }
+  let rows: Result[Array[Photo], String] = await Db.query_in(tx, "photos", 0)
+  let _ = db.check(await Db.execute_in(tx, "photo_set", (room, key)))?
+  for old in db.check(rows)? {
+    if old.room == room {
+      // 表示中のページが使う URL の期限が切れてから消す。
+      let _ = await jobs.push_in(tx, tehai.job(old.object_key).after(SWEEP_MS))?
+    }
+  }
+  db.check(await Db.commit(tx))
+}
+
+/// どの部屋も使っていないファイルだけを消す。2 回実行しても結果は変わらない。
+async fn sweep(bucket: kura.Bucket, job: tehai.Job) -> Result[Unit, String] effects { Async, Clock, Database, Network } {
+  let photos = (await saved()).map_err(db.describe)?
+  if photos.iter().any(fn(p: Photo) { p.object_key == job.payload }) {
+    return Ok(())
+  }
+  await bucket.delete(job.payload)
+}
+
+pub async fn clean(bucket: kura.Bucket) -> Result[Unit, String] effects { Async, Clock, Database, Network } {
+  let photos = queue()?
+  let _ = (await photos.purge(KEEP_MS)).map_err(db.describe)?
+  let handler = async fn(job: tehai.Job) -> Result[Unit, String] effects { Async, Clock, Database, Network } { await sweep(bucket, job) }
+  (await tehai.run(tehai.worker(photos, 10000)?, 5000, handler)).map_err(db.describe)
+}

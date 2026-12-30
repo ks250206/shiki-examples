@@ -42,6 +42,10 @@ try {
   assert.equal(await request(member, "", draft), 401);
   await login(member, "member");
   await login(admin, "admin");
+  // Without a photo storage the rooms are not shown and cannot be changed.
+  await expect(admin.locator(".places")).toHaveCount(0);
+  const photo = await admin.request.post(base + "/api/rooms/Sora/photo", { headers: { Origin: base }, data: { content_type: "image/png" } });
+  assert.equal(photo.status(), 503);
   assert.equal(await request(member, "", { ...draft, day: "2032-02-31" }), 422);
   assert.equal(await request(member, "", { ...draft, hour: 22 }), 422);
   const results = await Promise.all([request(member, "", draft), request(member, "", draft)]);

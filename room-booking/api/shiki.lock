@@ -6,17 +6,19 @@
       "name": "rooms_api",
       "version": "0.1.0",
       "source": "root",
-      "sha256": "1041885fe57f411b0209b478a54e80e88e67c7ee38a96539a7906742aa7ea0f2",
+      "sha256": "ebf779f4b684d58cce515d2c529079f5e95daed9558a45519a31af0d82962791",
       "license": null,
       "effects": [],
       "dependencies": {
         "keiyaku": 1,
         "kensa": 2,
-        "michi": 3,
-        "observe": 4,
-        "observe_michi": 5,
-        "sekisho": 6,
-        "shazo": 7
+        "kura": 3,
+        "michi": 4,
+        "observe": 5,
+        "observe_michi": 6,
+        "sekisho": 7,
+        "shazo": 8,
+        "tehai": 9
       }
     },
     {
@@ -41,6 +43,21 @@
       "rev": "2b01c38ccba37c76d56241f3348d01b8eff2c96a",
       "license": "MIT",
       "effects": [],
+      "dependencies": {}
+    },
+    {
+      "name": "kura",
+      "version": "0.1.0",
+      "source": "git",
+      "sha256": "d5f9772c2230cde2847f724929da5849862f5f73fcfed8f61c641d0a1243669c",
+      "git": "https://github.com/ks250206/kura.git",
+      "rev": "249e9f73a0b99465c7498f601e94ea3f27843c78",
+      "license": "MIT",
+      "effects": [
+        "Async",
+        "Clock",
+        "Network"
+      ],
       "dependencies": {}
     },
     {
@@ -92,8 +109,8 @@
         "Clock"
       ],
       "dependencies": {
-        "michi": 3,
-        "observe": 4
+        "michi": 4,
+        "observe": 5
       }
     },
     {
@@ -112,7 +129,7 @@
         "Random"
       ],
       "dependencies": {
-        "michi": 3
+        "michi": 4
       }
     },
     {
@@ -125,6 +142,21 @@
       "license": "MIT",
       "effects": [
         "Async",
+        "Database"
+      ],
+      "dependencies": {}
+    },
+    {
+      "name": "tehai",
+      "version": "0.1.0",
+      "source": "git",
+      "sha256": "e027023717b2f6e059a25b8a426946ac9485fa4366d669040b774f41bd5dc837",
+      "git": "https://github.com/ks250206/tehai.git",
+      "rev": "62e5581ca8ff4ea906b1b22e1a765ef6aa1ee8a0",
+      "license": "MIT",
+      "effects": [
+        "Async",
+        "Clock",
         "Database"
       ],
       "dependencies": {}
