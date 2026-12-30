@@ -6,7 +6,7 @@
       "name": "rooms_api",
       "version": "0.1.0",
       "source": "root",
-      "sha256": "d897401a3c643604c94cfafb73685eb284e4c3d737a5b04ab9d6aeebda49a298",
+      "sha256": "5f7bcb3c4046f98eb4a2f81e7ac6f31d51b22770ddd0723ffb2a179f5f5bee4f",
       "license": null,
       "effects": [],
       "dependencies": {
@@ -21,10 +21,10 @@
       "name": "keiyaku",
       "version": "0.1.0",
       "source": "git",
-      "sha256": "a207f7a5fdbb102bdb1ae56030e8705225304a121d8c30431fcc8674e20a7262",
+      "sha256": "a23b849b6f302acfa391ccc78697dd1c8a598c7342f1cf6c8023fd30ea1e51ab",
       "git": "https://github.com/ks250206/keiyaku.git",
-      "rev": "a6c1090c85e46be1984c928f17297c212ba9159f",
-      "license": null,
+      "rev": "50769b6ba075341ac9113925e15c9a6de2e196e3",
+      "license": "MIT",
       "effects": [],
       "dependencies": {
         "kensa": 2
@@ -34,10 +34,10 @@
       "name": "kensa",
       "version": "0.1.0",
       "source": "git",
-      "sha256": "5a387b3df564a121645f4576295dc3aae3080cbc07166b32f733a6c4c29fc508",
+      "sha256": "d9097367ab10ad036ea8d8cf569c2051d4125d0638658c6005d673eac051a60b",
       "git": "https://github.com/ks250206/kensa.git",
-      "rev": "d6fa99461943ae70239eafd8a14cd29f802cc012",
-      "license": null,
+      "rev": "2b01c38ccba37c76d56241f3348d01b8eff2c96a",
+      "license": "MIT",
       "effects": [],
       "dependencies": {}
     },
@@ -47,7 +47,7 @@
       "source": "git",
       "sha256": "6c2888f474a5e07a61ee5fb3544aaa9c1f06f1dcb63efed695b4b2546cf2bb2b",
       "git": "https://github.com/ks250206/michi.git",
-      "rev": "db50ac561b6b5beaf722c987c4aa31ce645bcf4d",
+      "rev": "e486c5ff436d980bb92e48219dee25860d781175",
       "license": "MIT",
       "effects": [
         "Async",
@@ -63,10 +63,10 @@
       "name": "sekisho",
       "version": "0.1.0",
       "source": "git",
-      "sha256": "f7956246f7231f0e58b90d7496d4f1f62870e3c425c94352f26aa79bc564b8a4",
+      "sha256": "a68cde90b1ae8dac48c90ea5c17730dac3255f5ff9d348cb82e4be10bf2ebccc",
       "git": "https://github.com/ks250206/sekisho.git",
-      "rev": "ff5d0234e5513ed244cb200260ed0a28eeb6f028",
-      "license": null,
+      "rev": "dd86aeb8bea4957fc34693d599d72f63842f99d8",
+      "license": "MIT",
       "effects": [
         "Async",
         "Clock",
@@ -81,10 +81,10 @@
       "name": "shazo",
       "version": "0.1.0",
       "source": "git",
-      "sha256": "2b1a64f2befdf5ca8d139387f33fc51a72a3e724fb23240725cf2e761e433d68",
+      "sha256": "a9378ca75a7b9764a4b252cb66081d590040976e0deee8335641f931eebf9208",
       "git": "https://github.com/ks250206/shazo.git",
-      "rev": "4475c39b56bd04aafcc8d0e83bdaea9d70c56561",
-      "license": null,
+      "rev": "5aa7a9ff7195b63c4ddc37768b5e65dd844f5dbd",
+      "license": "MIT",
       "effects": [
         "Async",
         "Database"
