@@ -1,6 +1,6 @@
 // shiki run < data/oven.csv
 
-import alarm.{Limits, Notice, Started, Stopped}
+import alarm.{Limits, Notice}
 import pipeline.{run}
 import std.cli
 
@@ -16,9 +16,9 @@ async fn read_lines() -> Result[Array[String], String] effects { Async, Console 
 
 async fn announce(notice: Notice) -> Unit effects { Async, Console } {
   match notice {
-    Started(reading) => {
+    Notice.Started(reading) => {
       println(format("{:>4} 秒  警報 {:.1} °C", reading.seconds, reading.celsius))
     },
-    Stopped { at, lasted } => println(format("{at:>4} 秒  復帰（{lasted} 秒間）")),
+    Notice.Stopped { at, lasted } => println(format("{at:>4} 秒  復帰（{lasted} 秒間）")),
   }
 }

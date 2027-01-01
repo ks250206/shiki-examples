@@ -26,7 +26,7 @@ for project in "${projects[@]}"; do
   echo "== $project"
   (
     cd "$project"
-    shiki fmt --check
+    shiki fmt --check .
     shiki check
     shiki lint
     shiki test

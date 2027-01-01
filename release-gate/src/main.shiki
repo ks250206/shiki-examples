@@ -1,10 +1,8 @@
 import release.{
-  Approve,
   Approved,
   Draft,
   Passed,
   Release,
-  RequestChanges,
   Returned,
   Verdict,
   deploy,
@@ -18,10 +16,10 @@ import release.{
 fn main() effects { Console } {
   let rounds = [
     [
-      Approve { reviewer: "aoi" },
-      RequestChanges { reviewer: "ren", reason: "移行手順がありません" },
+      Verdict.Approve { reviewer: "aoi" },
+      Verdict.RequestChanges { reviewer: "ren", reason: "移行手順がありません" },
     ],
-    [Approve { reviewer: "aoi" }, Approve { reviewer: "ren" }],
+    [Verdict.Approve { reviewer: "aoi" }, Verdict.Approve { reviewer: "ren" }],
   ]
   match pass_review(draft("2.4.0"), rounds) {
     Some(approved) => ship(approved),

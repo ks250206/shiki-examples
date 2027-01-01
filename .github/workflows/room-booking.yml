@@ -27,10 +27,10 @@ jobs:
           cache-dependency-path: room-booking/package-lock.json
       - name: Install Shiki and SQLite
         run: |
-          name=shiki-0.14.1-x86_64-unknown-linux-gnu
+          name=shiki-0.14.3-x86_64-unknown-linux-gnu
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/$name.zip" \
-            "https://github.com/ks250206/shiki-lang/releases/download/v0.14.1/$name.zip"
-          echo "f3cdfc72660b28d8517eee7fb5d7f67a42c3894cd9e5216755247dcc8d8bba5d  $RUNNER_TEMP/$name.zip" | sha256sum -c -
+            "https://github.com/ks250206/shiki-lang/releases/download/v0.14.3/$name.zip"
+          echo "e2082277c045bcc45dc8e8f962166479e806009669a1e4b276796da3272549c4  $RUNNER_TEMP/$name.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/$name.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
           if ! command -v sqlite3; then

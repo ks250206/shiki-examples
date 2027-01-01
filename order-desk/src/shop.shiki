@@ -3,7 +3,7 @@ module shop
 // メモリー上の店。注文に必要な操作を、Cell に持った在庫で実現する。
 
 import money.{Yen}
-import purchase.{Order, OrderError, OutOfStock, PaymentDeclined, Receipt, run_order}
+import purchase.{Order, OrderError, Receipt, run_order}
 
 /// 陳列している商品
 @derive(Eq)
@@ -31,7 +31,7 @@ effects { State }
 
 fn charge(customer: String, amount: Yen) -> Result[String, OrderError] {
   if amount > Yen(CREDIT_LIMIT) {
-    return Err(PaymentDeclined(format("{amount} は上限 {} を超えています", Yen(CREDIT_LIMIT))))
+    return Err(OrderError.PaymentDeclined(format("{amount} は上限 {} を超えています", Yen(CREDIT_LIMIT))))
   }
   Ok(format("pay-{customer}-{}", amount.value()))
 }
@@ -41,7 +41,7 @@ effects { State }
 {
   let available = find_item(items.get(), sku).map_or(0, fn(item) { item.stock })
   if available < count {
-    return Err(OutOfStock { sku, available })
+    return Err(OrderError.OutOfStock { sku, available })
   }
   add_stock(items, sku, -count)
   Ok(())

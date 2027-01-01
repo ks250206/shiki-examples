@@ -17,7 +17,7 @@
 | [release-gate](release-gate/) | 承認付きのリリース手順 | affine 型と型状態 |
 | [pathfinder](pathfinder/) | 迷路とパズルの最短経路 | トレイト、関連型、優先度付きキュー |
 | [task-api](task-api/) | HTTP API サーバー | 純粋なハンドラー、JSON、パターンによるルーティング |
-| [room-booking](room-booking/) | 会議室予約のフルスタック Web アプリ | Shiki 0.14.1、SQLite、認可、ジョブキュー、通知、S3 互換ストレージ、計測、OpenAPI、ブラウザー E2E |
+| [room-booking](room-booking/) | 会議室予約のフルスタック Web アプリ | SQLite、認可、ジョブキュー、通知、S3 互換ストレージ、計測、OpenAPI、ブラウザー E2E |
 | [uptime](uptime/) | サイトの死活監視 | 非同期、再試行、仮想の時計によるテスト |
 | [life](life/) | ライフゲーム | ジェネレーター、集合、JavaScript への公開 |
 | [verified-search](verified-search/) | 二分探索と挿入ソート | 配列の契約、ループの不変条件の証明 |
@@ -37,7 +37,7 @@
 
 ## 動かす
 
-[room-booking](room-booking/) は Shiki 0.14.1 で、ほかの作例は Shiki 0.9.0（Edition 2026）で確認しています。`shiki` を PATH に置き、各プロジェクトのフォルダーで実行します。
+すべての作例を [Shiki 0.14.3](https://github.com/ks250206/shiki-lang/releases/tag/v0.14.3)（Edition 2026）で確認しています。`shiki` を PATH に置き、各プロジェクトのフォルダーで実行します。
 
 ```bash
 cd log-lens
@@ -51,7 +51,7 @@ shiki run -- report --top 2 < data/app.log
 
 ## 検査する
 
-[room-booking の検査](room-booking/#テスト) は専用の手順で実行します。ほかの作例の書式、型、リント、テスト、証明をまとめて検査します。証明には [Z3](https://github.com/Z3Prover/z3) が必要です。
+[room-booking の検査](room-booking/#テスト) は専用の手順で実行します。ほかの作例の書式、型、リント、テスト、証明をまとめて検査します。証明には [Z3](https://github.com/Z3Prover/z3) が必要です（5.5.0 で確認）。
 
 ```bash
 scripts/check.sh

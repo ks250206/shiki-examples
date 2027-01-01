@@ -1,9 +1,9 @@
 import decoder.{Corrupted, Decoder, Received}
-import frame.{Battery, Climate, Frame, Message, encode_frame}
+import frame.{Frame, Message, encode_frame}
 
 fn main() -> Result[Unit, String] effects { Console } {
-  let climate = Climate { temperature: Quantity[F64, Celsius](-4.25), humidity_percent: 61.5 }
-  let battery = Battery { voltage: Quantity[F64, Volt](3.71) }
+  let climate = Message.Climate { temperature: Quantity[F64, Celsius](-4.25), humidity_percent: 61.5 }
+  let battery = Message.Battery { voltage: Quantity[F64, Volt](3.71) }
   let first = encode_frame(Frame { sequence: 7, message: climate })?
   let second = encode_frame(Frame { sequence: 8, message: battery })?
   println(format("送信 {}", hex(first)))
@@ -24,10 +24,10 @@ fn main() -> Result[Unit, String] effects { Console } {
 
 fn describe(message: Message) -> String {
   match message {
-    Climate { temperature, humidity_percent } => {
+    Message.Climate { temperature, humidity_percent } => {
       format("気温 {} 湿度 {:.1} %", temperature.format_unit(Celsius, 3), humidity_percent)
     },
-    Battery { voltage } => format("電池 {}", voltage.format_unit(Volt, 3)),
+    Message.Battery { voltage } => format("電池 {}", voltage.format_unit(Volt, 3)),
   }
 }
 

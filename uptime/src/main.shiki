@@ -1,6 +1,6 @@
 // shiki run --policy policy.json -- 127.0.0.1:8080/tasks 127.0.0.1:9999/
 
-import probe.{Down, Health, probe}
+import probe.{Health, probe}
 import std.cli
 import std.http
 import std.retry
@@ -40,4 +40,4 @@ async fn fetch_status(site: String) -> Result[Int, String] effects { Async, Netw
   Ok(response.status)
 }
 
-fn is_down(health: Health) -> Bool { health is Down { .. } }
+fn is_down(health: Health) -> Bool { health is Health.Down { .. } }

@@ -1,6 +1,6 @@
 FROM node:24-trixie-slim
-ARG version=0.14.1
-ARG checksum=f3cdfc72660b28d8517eee7fb5d7f67a42c3894cd9e5216755247dcc8d8bba5d
+ARG version=0.14.3
+ARG checksum=e2082277c045bcc45dc8e8f962166479e806009669a1e4b276796da3272549c4
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl sqlite3 unzip \
     && rm -rf /var/lib/apt/lists/*
 RUN name="shiki-${version}-x86_64-unknown-linux-gnu" \

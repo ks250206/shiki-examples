@@ -18,7 +18,7 @@ docker compose up --build
 
 ### 手元の Shiki を使う
 
-[Shiki CLI 0.14.1](https://github.com/ks250206/shiki-lang/releases/tag/v0.14.1)（Edition 2026）、Node.js 24、npm、Git、Bash と SQLite 3 の CLI を使います。Linux x86_64 で検証しています。Python は不要です。
+[Shiki CLI 0.14.3](https://github.com/ks250206/shiki-lang/releases/tag/v0.14.3)（Edition 2026）、Node.js 24、npm、Git、Bash と SQLite 3 の CLI を使います。Linux x86_64 で検証しています。Python は不要です。
 
 ```sh
 npm ci
