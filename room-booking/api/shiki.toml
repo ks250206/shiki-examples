@@ -4,13 +4,13 @@ version = "0.1.0"
 edition = "2026"
 
 [dependencies]
-kensa = { git = "https://github.com/ks250206/kensa.git", rev = "2b01c38ccba37c76d56241f3348d01b8eff2c96a" }
-keiyaku = { git = "https://github.com/ks250206/keiyaku.git", rev = "0abca09deefb16de72fd0cfd947d74b572f20b5e" }
-michi = { git = "https://github.com/ks250206/michi.git", rev = "2603e85f831966fb02feae05d4752df64ad09255" }
-sekisho = { git = "https://github.com/ks250206/sekisho.git", rev = "c1d305e2888dff8c22ac76956bdc01d0f92e5679" }
-shazo = { git = "https://github.com/ks250206/shazo.git", rev = "054fafabeddf2ee058605e733efaf339f983ddaa" }
-observe = { git = "https://github.com/ks250206/shiki-ext.git", rev = "139d903879975ee970a5f82ebf2e3b7859e6b712", subdir = "observe" }
-observe_michi = { git = "https://github.com/ks250206/shiki-ext.git", rev = "139d903879975ee970a5f82ebf2e3b7859e6b712", subdir = "observe_michi" }
-tehai = { git = "https://github.com/ks250206/tehai", rev = "62e5581ca8ff4ea906b1b22e1a765ef6aa1ee8a0" }
-kura = { git = "https://github.com/ks250206/kura.git", rev = "249e9f73a0b99465c7498f601e94ea3f27843c78" }
-hikyaku = { git = "https://github.com/ks250206/hikyaku.git", rev = "e2e2a7d35395329c06434f150a773ee18135c1dc" }
+kensa = { git = "https://github.com/ks250206/kensa.git", rev = "88fca21072e3f5e7cae73b3e76b84921fc6dabcd" }
+keiyaku = { git = "https://github.com/ks250206/keiyaku.git", rev = "c6cb6f657767ce37810b421d979604c74ff23aee" }
+michi = { git = "https://github.com/ks250206/michi.git", rev = "3e149bba2aa55578ae33d97cef734dc9c9ba1537" }
+sekisho = { git = "https://github.com/ks250206/sekisho.git", rev = "1ce56025725f35a676218baac9a9ef6c5d631786" }
+shazo = { git = "https://github.com/ks250206/shazo.git", rev = "36f38d85d0b0634cd8fa2b896e724dce74cdd762" }
+observe = { git = "https://github.com/ks250206/shiki-ext.git", rev = "8ea44925e4ab95fea73411e8a1f31b406c1140dd", subdir = "observe" }
+observe_michi = { git = "https://github.com/ks250206/shiki-ext.git", rev = "8ea44925e4ab95fea73411e8a1f31b406c1140dd", subdir = "observe_michi" }
+tehai = { git = "https://github.com/ks250206/tehai", rev = "ab002e5539641066f3dbfe5806f7714a58c070f4" }
+kura = { git = "https://github.com/ks250206/kura.git", rev = "e0c12d864525cc9b82527a42cf9cacf43c049a2a" }
+hikyaku = { git = "https://github.com/ks250206/hikyaku.git", rev = "03566e09b7b4ff44fb8bae261006d466ab3d15e3" }

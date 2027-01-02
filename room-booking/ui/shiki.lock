@@ -6,7 +6,7 @@
       "name": "rooms_ui",
       "version": "0.1.0",
       "source": "root",
-      "sha256": "09cf97d6d68efb112a2ce682027c27b465f2d2e4538e2c051d60ad753ea73921",
+      "sha256": "79802d59a2f1d6f3b3bb82a1c35f0af1be07ce3159248e82f2739ff1c75a9b33",
       "license": null,
       "effects": [],
       "dependencies": {
@@ -18,9 +18,9 @@
       "name": "iroha",
       "version": "0.1.0",
       "source": "git",
-      "sha256": "5c70337cc52c4c889df9b5fa5242baa072a052eff52cb7d3f655bc9adf9c2273",
+      "sha256": "ccf13f18a084b76ebcf82a4063b9b6fe1d67450d5a1688e3c54e4661c82cf0b0",
       "git": "https://github.com/ks250206/iroha.git",
-      "rev": "772193770485fdf149cf3bd46af793498c9b770d",
+      "rev": "cd321ba98fd81093f3166b872f351bbdbb956355",
       "license": "MIT",
       "effects": [],
       "dependencies": {
@@ -33,7 +33,7 @@
       "source": "git",
       "sha256": "74310b71b3e1ce0fe85a73a5b38f16fb08c354a111818035dbd8fd5e01aecb43",
       "git": "https://github.com/ks250206/miyabi.git",
-      "rev": "851ef7d21de4f866ae5eb5a372430c74391370c4",
+      "rev": "05cdf5483d7b373087dc04a4ba213b88171440c4",
       "license": "MIT",
       "effects": [],
       "dependencies": {}

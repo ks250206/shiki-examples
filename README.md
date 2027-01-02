@@ -37,7 +37,7 @@
 
 ## 動かす
 
-すべての作例を [Shiki 0.14.3](https://github.com/ks250206/shiki-lang/releases/tag/v0.14.3)（Edition 2026）で確認しています。`shiki` を PATH に置き、各プロジェクトのフォルダーで実行します。
+すべての作例を [Shiki 0.15.2](https://github.com/ks250206/shiki-lang/releases/tag/v0.15.2)（Edition 2026）で確認しています。`shiki` を PATH に置き、各プロジェクトのフォルダーで実行します。
 
 ```bash
 cd log-lens
