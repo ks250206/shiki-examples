@@ -115,7 +115,7 @@ bash scripts/start.sh 127.0.0.1:4173 --photos http://127.0.0.1:9000
 
 予約 API の仕様書は起動後に [openapi.json](http://localhost:4173/openapi.json) から読めます。セッション用の `/api/me`、`/api/login/{role}`、`/api/logout` はデモ専用です。
 
-`scripts/build.sh` は各パッケージの `shiki.lock` と同じリビジョンからブラウザー用コード、SDK 生成ツール、テストドライバーを取得します。Shiki が生成する画面モジュールは HTTP の既定の本文上限 64 KiB を超えるため、アプリの `body_limit` は 512 KiB です。小規模な作例のため一覧は全件を取得します。
+`scripts/build.sh` は各パッケージの `shiki.lock` と同じリビジョンからブラウザー用コード、SDK 生成ツール、テストドライバーを取得します。Shiki が生成する画面モジュールは HTTP の既定の本文上限 64 KiB を超えるため、アプリの `body_limit` は 1 MiB です。小規模な作例のため一覧は全件を取得します。
 
 ## テスト
 
